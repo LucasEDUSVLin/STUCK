@@ -5,55 +5,60 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Acompanhe as mercadorias paradas em um só lugar.">
     <title>STUCK — Mercadorias paradas</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+    <meta name="theme-color" content="#ee4d2d">
     <link rel="stylesheet" href="./styles.css">
     <script type="module" src="./src/app.js"></script>
   </head>
   <body>
     <header class="topbar">
-      <div class="brand"><span class="brand-icon" aria-hidden="true">S</span><div><h1>STUCK</h1><p>GESTÃO DE MERCADORIAS</p></div></div>
-      <button id="theme-button" class="button button-outline" type="button" aria-label="Ativar tema escuro">☾ <span>Modo escuro</span></button>
+      <div class="brand"><span class="brand-icon" aria-hidden="true"><span class="i i-package"></span></span><div><h1>STUCK</h1><p>GESTÃO DE MERCADORIAS</p></div></div>
+      <button id="theme-button" class="button button-light" type="button" aria-label="Ativar tema escuro"><span class="i i-moon" aria-hidden="true"></span><span class="label">Modo escuro</span></button>
     </header>
     <main class="page">
-      <div class="heading"><div><p class="eyebrow">PAINEL DE OPERAÇÕES</p><h2>Histórico de mercadorias</h2><p>Acompanhe suas BRs, atualize as informações e organize suas marcações.</p></div></div>
+      <div class="heading"><p class="eyebrow">PAINEL DE OPERAÇÕES</p><h2>Histórico de mercadorias</h2><p>Importe a Base e a exportação do SPX: o cruzamento é automático.</p></div>
 
       <details class="panel imports" id="imports" open>
-        <summary><span><span class="section-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg></span><strong>Importar e atualizar arquivos</strong><small>Prévia do analista + exportação SPX</small></span><span class="disclosure" aria-hidden="true">⌄</span></summary>
+        <summary>
+          <span class="summary-title"><span class="section-icon" aria-hidden="true"><span class="i i-upload"></span></span><span><strong>Importar e atualizar arquivos</strong><small>Base + exportação do SPX</small></span></span>
+          <span class="disclosure" aria-hidden="true"><span class="i i-chevron-down"></span></span>
+        </summary>
         <div class="imports-content">
           <div class="file-grid">
-            <label class="file-card" for="analyst-file"><span class="file-title">01 &nbsp; Prévia do analista</span><span class="file-hint">CSV com a coluna TN</span><input id="analyst-file" type="file" accept=".csv,text/csv"></label>
-            <label class="file-card" for="spx-file"><span class="file-title">02 &nbsp; Exportação do SPX</span><span class="file-hint">CSV com SLS Tracking Number</span><input id="spx-file" type="file" accept=".csv,text/csv"></label>
+            <label class="file-card" for="analyst-file"><span class="file-step">1</span><span class="file-body"><span class="file-title">Base</span><span class="file-hint">CSV com a coluna TN. Usamos apenas BR, Cidade, Entregador, Valor e Avaria.</span><input id="analyst-file" type="file" accept=".csv,text/csv"></span></label>
+            <label class="file-card" for="spx-file"><span class="file-step">2</span><span class="file-body"><span class="file-title">Exportação do SPX</span><span class="file-hint">CSV com SLS Tracking Number. Traz o Status atualizado.</span><input id="spx-file" type="file" accept=".csv,text/csv"></span></label>
           </div>
-          <div class="actions"><button id="copy-brs-button" class="button button-outline" type="button" disabled><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg> Copiar BRs da prévia</button></div>
-          <p id="copy-brs-message" class="message" role="status" aria-live="polite">Selecione a prévia para copiar as BRs, uma por linha.</p>
-          <p class="note">Depois do primeiro cruzamento, substitua um CSV para atualizar automaticamente usando o outro arquivo selecionado.</p>
-          <div class="actions"><button id="analyze-button" class="button button-primary" type="button" disabled><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h13m-4-4 4 4-4 4M20 17H7m4-4-4 4 4 4"/></svg> Cruzar mercadorias</button><button id="clear-button" class="button button-outline" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7"/></svg> Limpar arquivos</button></div>
-          <p id="message" class="message" role="status" aria-live="polite">Escolha os dois arquivos para começar.</p>
+          <div class="actions">
+            <button id="copy-brs-button" class="button button-primary" type="button" disabled><span class="i i-copy" aria-hidden="true"></span>Copiar BRs da Base</button>
+            <button id="clear-button" class="button button-outline" type="button"><span class="i i-trash" aria-hidden="true"></span>Limpar arquivos</button>
+          </div>
+          <p id="copy-brs-message" class="message" role="status" aria-live="polite">Selecione a Base para copiar as BRs, uma por linha.</p>
+          <p id="message" class="message" role="status" aria-live="polite">Selecione a Base e a exportação do SPX. O cruzamento é feito automaticamente.</p>
           <p class="note">Seus arquivos são processados neste navegador e não são enviados a um servidor.</p>
         </div>
       </details>
 
       <section id="results" class="panel results" aria-labelledby="results-title">
         <div class="section-heading">
-          <div><p class="eyebrow">SUAS MERCADORIAS</p><h2 id="results-title">Histórico de mercadorias</h2><p class="note">Dados mais recentes por BR, inclusive mercadorias que não aparecem mais na prévia.</p></div>
-          <button id="download-button" class="button button-primary" type="button" disabled><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12m-5-5 5 5 5-5M4 19v1h16v-1"/></svg> Baixar histórico CSV</button>
+          <div><p class="eyebrow">SUAS MERCADORIAS</p><h2 id="results-title">Histórico de mercadorias</h2><p class="note">Dados mais recentes por BR, inclusive mercadorias que não aparecem mais na Base.</p></div>
+          <button id="download-button" class="button button-primary" type="button" disabled><span class="i i-download" aria-hidden="true"></span>Baixar histórico CSV</button>
         </div>
         <div id="summary" class="summary" aria-live="polite"></div>
-        <div class="filter-heading"><div><h3>Filtros de análise</h3><p class="note">Combine cidade, entregador, Status, dias parados e avaria.</p></div><button id="reset-filters" class="button button-outline" type="button">Limpar filtros</button></div>
+        <div class="filter-heading"><div><h3><span class="i i-filter" aria-hidden="true"></span>Filtros de análise</h3><p class="note">Combine cidade, entregador, Status SPX, estação, dias na estação e avaria.</p></div><button id="reset-filters" class="button button-outline" type="button"><span class="i i-reset" aria-hidden="true"></span>Limpar filtros</button></div>
         <div id="filters" class="filters">
-          <label>Operação<select id="filter-operation" class="filter-control"><option value="">Todas</option></select></label>
           <label>Cidade<select id="filter-city" class="filter-control"><option value="">Todas</option></select></label>
           <label>Entregador<select id="filter-courier" class="filter-control"><option value="">Todos</option></select></label>
-          <label>Status da prévia<select id="filter-analystStatus" class="filter-control"><option value="">Todos</option></select></label>
           <label>Status SPX<select id="filter-spxStatus" class="filter-control"><option value="">Todos</option></select></label>
+          <label>Estação atual<select id="filter-currentStation" class="filter-control"><option value="">Todas</option></select></label>
           <label>Avaria<select id="filter-damage" class="filter-control"><option value="">Todas</option></select></label>
           <label>Cor<select id="filter-color" class="filter-control"><option value="">Todas</option></select></label>
+          <label>Dias na estação · mín.<input id="filter-minDays" class="filter-control" type="number" min="0" placeholder="0"></label>
+          <label>Dias na estação · máx.<input id="filter-maxDays" class="filter-control" type="number" min="0" placeholder="Sem limite"></label>
+          <label>Ordenar por<select id="filter-sort" class="filter-control"><option value="days">Mais dias na estação</option><option value="value">Maior valor</option><option value="updated">Atualização recente</option><option value="tracking">Código BR</option></select></label>
           <label class="selection-filter"><input id="filter-selected" type="checkbox"> Somente selecionadas</label>
-          <label>Dias parados · mín.<input id="filter-minDays" class="filter-control" type="number" min="0" placeholder="0"></label>
-          <label>Dias parados · máx.<input id="filter-maxDays" class="filter-control" type="number" min="0" placeholder="Sem limite"></label>
-          <label>Ordenar por<select id="filter-sort" class="filter-control"><option value="days">Mais dias parados</option><option value="value">Maior valor</option><option value="updated">Atualização recente</option><option value="tracking">Código BR</option></select></label>
         </div>
         <div class="toolbar">
-          <label class="search-label" for="search">Buscar mercadoria<input id="search" class="search" type="search" placeholder="Buscar por BR, cidade, status..."></label>
+          <label class="search-label" for="search">Buscar mercadoria<span class="search-box"><span class="i i-search" aria-hidden="true"></span><input id="search" class="search" type="search" placeholder="Buscar por BR, cidade, entregador, status..."></span></label>
           <div class="selection-info" id="selection-info" aria-live="polite">0 selecionadas</div>
         </div>
         <p id="history-message" class="message" role="status" aria-live="polite"></p>
@@ -63,7 +68,7 @@
           <span id="page-info" aria-live="polite"></span>
           <button id="next-page" class="button button-outline" type="button">Próxima</button>
         </div>
-        <p class="note table-note">Use <strong>Detalhes</strong> em cada BR para ver todos os campos importados. A BR permanece fixa ao rolar a tabela. A seleção é feita por página e vale apenas durante esta sessão. O CSV inclui todas as mercadorias, mesmo com filtro ativo.</p>
+        <p class="note table-note">Use <strong>Detalhes</strong> em cada BR para ver todos os campos usados. A BR permanece fixa ao rolar a tabela. A seleção é feita por página e vale apenas durante esta sessão. O CSV inclui todas as mercadorias, mesmo com filtro ativo.</p>
         <p class="note">Histórico e cores ficam somente neste navegador e dispositivo. Limpar os dados do navegador ou usar navegação privada pode apagá-los. Nenhum backup automático é feito.</p>
         <p id="legacy-notice" class="note" hidden>Os registros anteriores de tratamento continuam salvos neste navegador, mas não aparecem nesta tela. <button id="legacy-download" class="text-button" type="button">Baixar cópia dos registros anteriores</button></p>
       </section>
@@ -71,7 +76,7 @@
     <dialog id="merchandise-dialog" class="merchandise-dialog" aria-labelledby="detail-title">
       <div class="detail-heading">
         <div><p class="eyebrow">INFORMAÇÕES DA MERCADORIA</p><h2 id="detail-title"></h2></div>
-        <form method="dialog"><button class="button button-outline" type="submit" aria-label="Fechar detalhes">✕ Fechar</button></form>
+        <form method="dialog"><button class="button button-outline" type="submit" aria-label="Fechar detalhes"><span class="i i-x" aria-hidden="true"></span>Fechar</button></form>
       </div>
       <p class="note">Dados da última importação disponível para esta BR. Campos vazios são exibidos como “Não informado”.</p>
       <dl id="detail-fields" class="detail-fields"></dl>

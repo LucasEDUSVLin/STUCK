@@ -1,55 +1,63 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { displayValue, filterRecords, formatCurrency, getField, summarize } from "../src/analysis.js";
+import { displayValue, filterRecords, formatCurrency, getField, stationDays, summarize, trimBase, visibleEntries } from "../src/analysis.js";
 
+const now = new Date(2026, 11, 10, 12, 0);
+const headers = ["Resultado da conciliação", "TN", "Cidade", "Entegador", "Valor", "Avaria", "Status", "SPX: Status", "SPX: Current Station", "SPX: Current Station Received Time"];
 const records = [
   {
-    trackingNumber: "BR1", color: "red", updatedAt: "2026-12-01T00:00:00Z",
-    headers: ["Operação", "Cidade", "Entegador", "Status", "Dias parados", "Valor", "Avaria", "SPX: Status", "SPX: Current Station", "Resultado da conciliação"],
-    values: ["XPT", "Serrinha", "Ana", "OnHold", "10", "1.009,90", "Sim", "Hub_Received", "Station 1", "Encontrada no SPX"],
+    trackingNumber: "BR1", color: "red", updatedAt: "2026-12-01T00:00:00Z", headers,
+    values: ["Encontrada no SPX", "BR1", "Serrinha", "Ana", "1.009,90", "Sim", "Antigo", "Hub_Received", "Station 1", "01-12-2026 10:00"],
   },
   {
-    trackingNumber: "BR2", color: "", updatedAt: "2026-12-02T00:00:00Z",
-    headers: ["Operação", "Cidade", "Entegador", "Status", "Dias parados", "Valor", "Avaria", "SPX: Status", "SPX: Current Station", "Resultado da conciliação"],
-    values: ["XPT", "null", "Bia", "Delivering", "4", "20.50", "Não", "OnHold", "Station 2", "Encontrada no SPX"],
+    trackingNumber: "BR2", color: "", updatedAt: "2026-12-02T00:00:00Z", headers,
+    values: ["Encontrada no SPX", "BR2", "null", "Bia", "20.50", "Não", "Antigo", "OnHold", "Station 2", "08-12-2026 10:00"],
   },
 ];
+
+test("keeps only BR, Cidade, Entregador, Valor and Avaria from the Base", () => {
+  const base = { headers: ["Operação", "Cidade", "Entegador", "TN", "Status", "Dias parados", "Valor", "Palavra Chave", "Avaria"], rows: [{ "Operação": "X", Cidade: "A", Entegador: "B", TN: "BR1", Status: "S", "Dias parados": "9", Valor: "1", "Palavra Chave": "k", Avaria: "Não" }] };
+  assert.deepEqual(trimBase(base), { headers: ["Cidade", "Entegador", "TN", "Valor", "Avaria"], rows: [{ Cidade: "A", Entegador: "B", TN: "BR1", Valor: "1", Avaria: "Não" }] });
+  assert.deepEqual(visibleEntries(records[0]).map(([header]) => header), headers.filter((header) => header !== "Status"));
+});
 
 test("filters real shipment fields, missing values, numeric ranges and sorts", () => {
   assert.equal(getField(records[0], "courier"), "Ana");
   assert.equal(getField(records[0], "spxStatus"), "Hub_Received");
   assert.deepEqual(
-    filterRecords(records, { city: "Serrinha", minDays: "7", maxDays: "", sort: "days" }).map((r) => r.trackingNumber),
+    filterRecords(records, { city: "Serrinha", minDays: "7", maxDays: "", sort: "days", now }).map((r) => r.trackingNumber),
     ["BR1"],
   );
   assert.deepEqual(
-    filterRecords(records, { city: "__missing__", spxStatus: "OnHold", sort: "tracking" }).map((r) => r.trackingNumber),
+    filterRecords(records, { city: "__missing__", spxStatus: "OnHold", currentStation: "Station 2", sort: "tracking", now }).map((r) => r.trackingNumber),
     ["BR2"],
   );
-  assert.deepEqual(filterRecords(records, { sort: "value" }).map((r) => r.trackingNumber), ["BR1", "BR2"]);
+  assert.deepEqual(filterRecords(records, { sort: "value", now }).map((r) => r.trackingNumber), ["BR1", "BR2"]);
   assert.deepEqual(
-    filterRecords(records, { sort: "days", selectedOnly: true, selected: new Set(["BR2"]) }).map((r) => r.trackingNumber),
+    filterRecords(records, { sort: "days", selectedOnly: true, selected: new Set(["BR2"]), now }).map((r) => r.trackingNumber),
     ["BR2"],
   );
+  assert.deepEqual(filterRecords(records, { query: "antigo", now }), []);
   assert.equal(displayValue("null"), "Não informado");
 });
 
+test("calculates days in the current station from the SPX and ignores missing dates", () => {
+  assert.equal(stationDays(records[0], now), 9);
+  assert.equal(stationDays(records[1], now), 2);
+  const pending = { ...records[0], values: records[0].values.map((value, i) => (i === 9 ? "Pending" : value)) };
+  assert.equal(stationDays(pending, now), null);
+  assert.equal(filterRecords([pending], { minDays: "0", now }).length, 0);
+  assert.equal(summarize([pending], now).averageDays, "Não informado");
+});
+
 test("calculates useful analysis metrics using Brazilian currency formats", () => {
-  assert.equal(formatCurrency("1.009,90"), "R$ 1.009,90");
-  assert.deepEqual(summarize(records), {
+  assert.equal(formatCurrency("1.009,90"), "R$\u00a01.009,90");
+  assert.deepEqual(summarize(records, now), {
     count: 2,
-    totalValue: "R$ 1.030,40",
-    averageDays: "7",
+    totalValue: "R$\u00a01.030,40",
+    averageDays: "5,5",
     overSevenDays: 1,
     damaged: 1,
     matchedSPX: 2,
   });
-});
-
-test("missing days and values are not counted as zero", () => {
-  const rec = (days, value) => ({ trackingNumber: "BR", color: "", updatedAt: "", headers: ["Dias parados", "Valor"], values: [days, value] });
-  const result = summarize([rec("10", "50,00"), rec("null", "")]);
-  assert.equal(result.averageDays, "10");
-  assert.equal(result.overSevenDays, 1);
-  assert.equal(filterRecords([rec("10", ""), rec("", "")], { minDays: "0" }).length, 1);
 });

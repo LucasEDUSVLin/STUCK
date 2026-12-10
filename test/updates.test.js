@@ -111,62 +111,56 @@ test("replacing files recalculates the result and ignores outdated reads", async
     element("copy-brs-button").dispatch("click");
     await waitFor(() => copied === "BR1");
     select("spx-file", file("SLS Tracking Number,Status\nBR1,Delivering\n"));
-    await waitFor(() => !element("analyze-button").disabled);
-    element("analyze-button").dispatch("click");
-    await waitFor(() => rowValues()?.[10] === "Delivering");
+    await waitFor(() => rowValues()?.[5] === "Delivering");
     assert.equal(trackingNumber(), "BR1");
-    assert.equal(rowValues()[6], "OnHold");
-    assert.equal(rowValues()[10], "Delivering");
+    assert.equal(rowValues()[5], "Delivering");
     element("table-body").children[0].children[0].children.at(-1).children[0].dispatch("click");
     assert.equal(element("merchandise-dialog").open, true);
     assert.equal(element("detail-title").textContent, "Mercadoria BR1");
     assert.deepEqual(
       element("detail-fields").children[0].children.map((item) => item.children.map((child) => child.textContent)),
-      [["Resultado da conciliação", "Encontrada no SPX"], ["TN", "BR1"], ["Status", "OnHold"], ["SPX: SLS Tracking Number", "BR1"], ["SPX: Status", "Delivering"]]
+      [["Resultado da conciliação", "Encontrada no SPX"], ["TN", "BR1"], ["SPX: SLS Tracking Number", "BR1"], ["SPX: Status", "Delivering"]]
     );
 
     select("spx-file", file("SLS Tracking Number,Status\nBR1,Delivered\n"));
-    await waitFor(() => rowValues()?.[10] === "Delivered");
-    assert.equal(rowValues()[10], "Delivered");
+    await waitFor(() => rowValues()?.[5] === "Delivered");
+    assert.equal(rowValues()[5], "Delivered");
 
     select("analyst-file", file("TN,Status\nBR2,Lost\n"));
     await waitFor(() => trackingNumber(1) === "BR2");
-    assert.equal(rowValues(1)[6], "Lost");
-    assert.equal(rowValues(1)[10], "Não informado");
+    assert.equal(rowValues(1)[5], "Não informado");
     element("table-body").children[0].children[1].children.at(-1).children[0].dispatch("click");
-    assert.equal(element("detail-fields").children[0].children[4].children[1].textContent, "Não informado");
+    assert.equal(element("detail-fields").children[0].children[3].children[1].textContent, "Não informado");
 
     select("spx-file", file("wrong,Status\nBR2,Delivered\n"));
     await waitFor(() => element("message").textContent.includes("SLS Tracking Number"));
     assert.match(element("message").textContent, /SLS Tracking Number/);
-    assert.equal(rowValues(1)[6], "Lost");
-    assert.equal(rowValues(1)[10], "Não informado");
+    assert.equal(rowValues(1)[5], "Não informado");
     select("spx-file", file("SLS Tracking Number,Status\nBR2,Delivered\n"));
-    await waitFor(() => rowValues(1)?.[10] === "Delivered");
-    assert.equal(rowValues(1)[10], "Delivered");
+    await waitFor(() => rowValues(1)?.[5] === "Delivered");
+    assert.equal(rowValues(1)[5], "Delivered");
 
     let finishOldRead;
     select("spx-file", { text: () => new Promise((resolve) => { finishOldRead = resolve; }) });
     select("spx-file", file("SLS Tracking Number,Status\nBR2,Newest\n"));
-    await waitFor(() => rowValues(1)?.[10] === "Newest");
+    await waitFor(() => rowValues(1)?.[5] === "Newest");
     finishOldRead("SLS Tracking Number,Status\nBR2,Outdated\n");
     await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal(rowValues(1)[10], "Newest");
+    assert.equal(rowValues(1)[5], "Newest");
 
     let finishClearedRead;
     select("spx-file", { text: () => new Promise((resolve) => { finishClearedRead = resolve; }) });
     element("clear-button").dispatch("click");
     assert.equal(element("copy-brs-button").disabled, true);
-    assert.match(element("copy-brs-message").textContent, /Selecione a prévia/);
+    assert.match(element("copy-brs-message").textContent, /Selecione a Base/);
     finishClearedRead("SLS Tracking Number,Status\nBR2,Outdated\n");
     await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal(rowValues(1)[10], "Newest");
+    assert.equal(rowValues(1)[5], "Newest");
     assert.equal(element("message").textContent, "Arquivos removidos. O histórico permanece salvo.");
 
     const trackingNumbers = Array.from({ length: 101 }, (_, index) => `BR${index + 100}`);
     select("analyst-file", file(`TN,Status\n${trackingNumbers.map((tn) => `${tn},OnHold`).join("\n")}\n`));
     select("spx-file", file(`SLS Tracking Number,Status\n${trackingNumbers.map((tn) => `${tn},Delivered`).join("\n")}\n`));
-    element("analyze-button").dispatch("click");
     await waitFor(() => element("page-info").textContent.includes("103 mercadorias"));
     assert.equal(element("table-body").children[0].children.length, 100);
     element("next-page").dispatch("click");

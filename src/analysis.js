@@ -3,12 +3,9 @@ function key(value) {
 }
 
 const FIELD_HEADERS = {
-  operation: ["operacao"],
   city: ["cidade"],
   courier: ["entregador", "entegador"],
-  analystStatus: ["status"],
   spxStatus: ["spxstatus"],
-  stoppedDays: ["diasparados"],
   value: ["valor"],
   damage: ["avaria", "spxdamagedtag"],
   currentStation: ["spxcurrentstation"],
@@ -24,6 +21,43 @@ const FIELD_HEADERS = {
   returnDestination: ["spxreturndestination"],
   pickupStation: ["spxpickupstation"],
 };
+
+const BASE_HEADERS = ["tn", "cidade", "entregador", "entegador", "valor", "avaria"];
+
+export function isBaseHeader(header) {
+  return BASE_HEADERS.includes(key(header));
+}
+
+export function isVisibleHeader(header) {
+  return header === "Resultado da conciliação" || header.startsWith("SPX: ") || isBaseHeader(header);
+}
+
+export function trimBase(base) {
+  const headers = base.headers.filter(isBaseHeader);
+  return {
+    headers,
+    rows: base.rows.map((row) => Object.fromEntries(headers.map((header) => [header, row[header]]))),
+  };
+}
+
+export function visibleEntries(record) {
+  return record.headers.map((header, index) => [header, record.values[index]]).filter(([header]) => isVisibleHeader(header));
+}
+
+const DAY_MS = 86400000;
+
+function parseSpxDate(value) {
+  const match = /^(\d{2})-(\d{2})-(\d{4})(?: (\d{2}):(\d{2}))?$/.exec(value.trim());
+  if (!match) return null;
+  const [, day, month, year, hour = "0", minute = "0"] = match;
+  const date = new Date(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute));
+  return date.getMonth() === Number(month) - 1 ? date : null;
+}
+
+export function stationDays(record, now = new Date()) {
+  const date = parseSpxDate(getField(record, "currentStationReceived"));
+  return date ? Math.max(0, Math.floor((now - date) / DAY_MS)) : null;
+}
 
 function columnIndex(record, field) {
   const candidates = FIELD_HEADERS[field] || [];
@@ -64,23 +98,23 @@ export function formatCurrency(value) {
 
 export function filterRecords(records, filters) {
   const filtered = records.filter((record) => {
-    const searchable = [record.trackingNumber, ...record.values].join(" ").toLocaleLowerCase("pt-BR");
+    const searchable = [record.trackingNumber, ...visibleEntries(record).map(([, value]) => value)].join(" ").toLocaleLowerCase("pt-BR");
     if (filters.query && !searchable.includes(filters.query.trim().toLocaleLowerCase("pt-BR"))) return false;
-    for (const field of ["operation", "city", "courier", "analystStatus", "spxStatus", "damage"]) {
+    for (const field of ["city", "courier", "spxStatus", "currentStation", "damage"]) {
       if (filters[field] === "__missing__") {
         if (displayValue(getField(record, field)) !== "Não informado") return false;
       } else if (filters[field] && getField(record, field) !== filters[field]) return false;
     }
     if (filters.color && record.color !== filters.color) return false;
     if (filters.selectedOnly && !filters.selected?.has(record.trackingNumber)) return false;
-    const days = numericValue(getField(record, "stoppedDays"));
+    const days = stationDays(record, filters.now);
     if (filters.minDays != null && filters.minDays !== "" && (days === null || days < Number(filters.minDays))) return false;
     if (filters.maxDays != null && filters.maxDays !== "" && (days === null || days > Number(filters.maxDays))) return false;
     return true;
   });
 
   const sorters = {
-    days: (a, b) => (numericValue(getField(b, "stoppedDays")) ?? -Infinity) - (numericValue(getField(a, "stoppedDays")) ?? -Infinity) || 0,
+    days: (a, b) => (stationDays(b, filters.now) ?? -Infinity) - (stationDays(a, filters.now) ?? -Infinity) || 0,
     value: (a, b) => (numericValue(getField(b, "value")) ?? -Infinity) - (numericValue(getField(a, "value")) ?? -Infinity) || 0,
     updated: (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
     tracking: (a, b) => a.trackingNumber.localeCompare(b.trackingNumber, "pt-BR"),
@@ -88,9 +122,9 @@ export function filterRecords(records, filters) {
   return filtered.sort(sorters[filters.sort] || sorters.days);
 }
 
-export function summarize(records) {
+export function summarize(records, now = new Date()) {
   const totalValue = records.reduce((sum, record) => sum + (numericValue(getField(record, "value")) ?? 0), 0);
-  const days = records.map((record) => numericValue(getField(record, "stoppedDays"))).filter((value) => value !== null);
+  const days = records.map((record) => stationDays(record, now)).filter((value) => value !== null);
   const damaged = records.filter((record) => {
     const value = getField(record, "damage").trim().toLocaleLowerCase("pt-BR");
     return !["", "não", "nao", "n", "no", "false", "0", "null"].includes(value);

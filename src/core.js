@@ -160,9 +160,9 @@ function indexByTrackingNumber(rows, header, label) {
 export function previewTrackingNumbers(preview) {
   const header = findHeader(preview.headers, "TN");
   if (!header) {
-    throw new Error('Prévia do analista: não encontrei a coluna obrigatória "TN".');
+    throw new Error('Base: não encontrei a coluna obrigatória "TN".');
   }
-  indexByTrackingNumber(preview.rows, header, "Prévia do analista");
+  indexByTrackingNumber(preview.rows, header, "Base");
   return preview.rows.map((row) => row[header].trim());
 }
 
@@ -171,13 +171,13 @@ export function reconcile(preview, spx) {
   const spxTN = findHeader(spx.headers, "SLS Tracking Number");
 
   if (!previewTN) {
-    throw new Error('Prévia do analista: não encontrei a coluna obrigatória "TN".');
+    throw new Error('Base: não encontrei a coluna obrigatória "TN".');
   }
   if (!spxTN) {
     throw new Error('Exportação do SPX: não encontrei a coluna obrigatória "SLS Tracking Number".');
   }
 
-  const previewIndex = indexByTrackingNumber(preview.rows, previewTN, "Prévia do analista");
+  const previewIndex = indexByTrackingNumber(preview.rows, previewTN, "Base");
   const spxIndex = indexByTrackingNumber(spx.rows, spxTN, "Exportação do SPX");
   const headers = [
     "Resultado da conciliação",

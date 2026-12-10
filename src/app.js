@@ -2,12 +2,11 @@ import { parseCSV, previewTrackingNumbers, reconcile, serializeCSV } from "./cor
 import { loadHistory } from "./history.js";
 import { COLORS, saveColor, saveImport, tableData } from "./merchandise.js";
 import { initializeStorage, updateStorage } from "./storage.js";
-import { displayValue, filterRecords, formatCurrency, getField, summarize, uniqueValues } from "./analysis.js";
+import { displayValue, filterRecords, formatCurrency, getField, stationDays, summarize, trimBase, uniqueValues, visibleEntries } from "./analysis.js";
 
 const $ = (selector) => document.querySelector(selector);
 const analystInput = $("#analyst-file");
 const spxInput = $("#spx-file");
-const analyzeButton = $("#analyze-button");
 const copyBRsButton = $("#copy-brs-button");
 const copyBRsMessage = $("#copy-brs-message");
 const clearButton = $("#clear-button");
@@ -20,13 +19,15 @@ const tableBody = $("#table-body");
 const searchInput = $("#search");
 const selectionInfo = $("#selection-info");
 const themeButton = $("#theme-button");
+const themeIcon = $("#theme-button .i");
+const themeLabel = $("#theme-button .label");
 const previousPage = $("#previous-page");
 const nextPage = $("#next-page");
 const pageInfo = $("#page-info");
 const merchandiseDialog = $("#merchandise-dialog");
 const detailTitle = $("#detail-title");
 const detailFields = $("#detail-fields");
-const filterFields = ["operation", "city", "courier", "analystStatus", "spxStatus", "damage", "color"];
+const filterFields = ["city", "courier", "spxStatus", "currentStation", "damage", "color"];
 const filterControls = Object.fromEntries(filterFields.map((field) => [field, $(`#filter-${field}`)]));
 const minDaysFilter = $("#filter-minDays");
 const maxDaysFilter = $("#filter-maxDays");
@@ -37,7 +38,6 @@ const PAGE_SIZE = 100;
 let records = [];
 let database;
 let currentPage = 0;
-let analysisStarted = false;
 let analysisVersion = 0;
 let previewVersion = 0;
 let previewBRs = [];
@@ -48,15 +48,15 @@ async function readPreviewBRs() {
   previewBRs = [];
   copyBRsButton.disabled = true;
   if (!file) {
-    setMessage(copyBRsMessage, "Selecione a prévia para copiar as BRs, uma por linha.");
+    setMessage(copyBRsMessage, "Selecione a Base para copiar as BRs, uma por linha.");
     return;
   }
-  setMessage(copyBRsMessage, "Lendo as BRs da prévia...");
+  setMessage(copyBRsMessage, "Lendo as BRs da Base...");
   try {
     const text = await file.text();
     if (version !== previewVersion) return;
-    const numbers = previewTrackingNumbers(parseCSV(text, "Prévia do analista"));
-    if (!numbers.length) throw new Error("A prévia não contém mercadorias.");
+    const numbers = previewTrackingNumbers(parseCSV(text, "Base"));
+    if (!numbers.length) throw new Error("A Base não contém mercadorias.");
     previewBRs = numbers;
     copyBRsButton.disabled = false;
     setMessage(copyBRsMessage, `${numbers.length} BRs prontas para copiar, uma por linha.`);
@@ -82,12 +82,12 @@ async function copyPreviewBRs() {
 function showDetails(record) {
   detailTitle.textContent = `Mercadoria ${record.trackingNumber}`;
   const fragment = document.createDocumentFragment();
-  record.headers.forEach((header, index) => {
+  visibleEntries(record).forEach(([header, text]) => {
     const item = document.createElement("div");
     const label = document.createElement("dt");
     const value = document.createElement("dd");
     label.textContent = header;
-    value.textContent = record.values[index].trim() ? record.values[index] : "Não informado";
+    value.textContent = text.trim() ? text : "Não informado";
     item.append(label, value);
     fragment.append(item);
   });
@@ -100,42 +100,43 @@ function setMessage(element, text, isError = false) {
   element.classList.toggle("error", isError);
 }
 
-function updateAnalyzeButton() {
-  analyzeButton.disabled = !database || !analystInput.files.length || !spxInput.files.length;
-}
-
-function card(label, value) {
+function card(label, value, icon) {
   const element = document.createElement("div");
   element.className = "summary-card";
+  const badge = document.createElement("span");
+  badge.className = "card-icon";
+  badge.setAttribute("aria-hidden", "true");
+  const glyph = document.createElement("span");
+  glyph.className = `i i-${icon}`;
+  badge.append(glyph);
   const name = document.createElement("span");
   name.className = "summary-label";
   name.textContent = label;
   const number = document.createElement("strong");
   number.className = "summary-value";
   number.textContent = String(value);
-  element.append(name, number);
+  element.append(badge, name, number);
   return element;
 }
 
-function renderSummary(filtered) {
-  const analysis = summarize(filtered);
+function renderSummary(filtered, now) {
+  const analysis = summarize(filtered, now);
   summary.replaceChildren(
-    card("Mercadorias filtradas", analysis.count),
-    card("Valor total", analysis.totalValue),
-    card("Média de dias parados", analysis.averageDays),
-    card("Paradas há 7+ dias", analysis.overSevenDays),
-    card("Com avaria", analysis.damaged),
-    card("Encontradas no SPX", analysis.matchedSPX),
+    card("Mercadorias filtradas", analysis.count, "package"),
+    card("Valor total", analysis.totalValue, "dollar"),
+    card("Média de dias na estação", analysis.averageDays, "clock"),
+    card("Na estação há 7+ dias", analysis.overSevenDays, "alert"),
+    card("Com avaria", analysis.damaged, "alert"),
+    card("Encontradas no SPX", analysis.matchedSPX, "check"),
   );
 }
 
 function updateFilterOptions() {
   const fields = {
-    operation: "operation",
     city: "city",
     courier: "courier",
-    analystStatus: "analystStatus",
     spxStatus: "spxStatus",
+    currentStation: "currentStation",
     damage: "damage",
   };
   for (const [controlName, recordField] of Object.entries(fields)) {
@@ -191,8 +192,9 @@ function currentFilters() {
 }
 
 function renderTable() {
-  const filtered = filterRecords(records, currentFilters());
-  renderSummary(filtered);
+  const now = new Date();
+  const filtered = filterRecords(records, { ...currentFilters(), now });
+  renderSummary(filtered, now);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   currentPage = Math.min(currentPage, pageCount - 1);
   const visible = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
@@ -216,14 +218,12 @@ function renderTable() {
   selectCell.append(selectAll);
   headerRow.append(selectCell);
   const columns = [
-    ["operation", "Operação"],
     ["city", "Cidade"],
     ["courier", "Entregador"],
-    ["analystStatus", "Status da prévia"],
-    ["stoppedDays", "Dias parados"],
+    ["spxStatus", "Status SPX"],
+    ["stationDays", "Dias na estação"],
     ["value", "Valor"],
     ["damage", "Avaria"],
-    ["spxStatus", "Status SPX"],
     ["holdReason", "Motivo / observação SPX"],
     ["currentStation", "Estação atual"],
     ["currentStationReceived", "Entrada na estação"],
@@ -271,7 +271,7 @@ function renderTable() {
     detailButton.type = "button";
     detailButton.className = "detail-button";
     detailButton.setAttribute("aria-label", `Ver todos os detalhes de ${record.trackingNumber}`);
-    detailButton.textContent = "ⓘ Detalhes";
+    detailButton.textContent = "Detalhes";
     detailButton.addEventListener("click", () => showDetails(record));
     trackingCell.append(trackingLabel, detailButton);
     row.append(trackingCell);
@@ -303,16 +303,28 @@ function renderTable() {
     row.append(colorCell);
     for (const [field] of columns) {
       const cell = document.createElement("td");
-      const value = displayValue(getField(record, field));
-      cell.textContent = field === "value" && value !== "Não informado" ? formatCurrency(value) : value;
-      cell.title = value;
+      const days = field === "stationDays" ? stationDays(record, now) : null;
+      const value = field === "stationDays"
+        ? (days === null ? "Não informado" : String(days))
+        : displayValue(getField(record, field));
+      const text = field === "value" && value !== "Não informado" ? formatCurrency(value) : value;
+      if (field === "spxStatus" && value !== "Não informado") {
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        chip.textContent = text;
+        cell.append(chip);
+      } else {
+        cell.textContent = text;
+      }
+      if (field === "stationDays" || field === "value") cell.className = "numeric";
+      cell.title = text;
       row.append(cell);
     }
     const detailsCell = document.createElement("td");
     const detailsButton = document.createElement("button");
     detailsButton.type = "button";
     detailsButton.className = "detail-button";
-    detailsButton.textContent = "ⓘ Ver todos";
+    detailsButton.textContent = "Ver todos";
     detailsButton.setAttribute("aria-label", `Ver todas as informações de ${record.trackingNumber}`);
     detailsButton.addEventListener("click", () => showDetails(record));
     detailsCell.append(detailsButton);
@@ -343,13 +355,15 @@ async function analyzeFiles() {
   const analystFile = analystInput.files[0];
   const spxFile = spxInput.files[0];
   if (!analystFile || !spxFile) return;
-  analysisStarted = true;
-  analyzeButton.disabled = true;
+  if (!database) {
+    setMessage(message, "O histórico ainda não está disponível. Os arquivos serão cruzados assim que ele carregar.");
+    return;
+  }
   setMessage(message, "Lendo e cruzando os arquivos...");
   try {
     const [analystText, spxText] = await Promise.all([analystFile.text(), spxFile.text()]);
     if (version !== analysisVersion) return;
-    const preview = parseCSV(analystText, "Prévia do analista");
+    const preview = trimBase(parseCSV(analystText, "Base"));
     const spx = parseCSV(spxText, "Exportação do SPX");
     const result = reconcile(preview, spx);
     const trackingIndex = 1 + preview.headers.findIndex((header) => header.toLocaleLowerCase("pt-BR") === "tn");
@@ -363,12 +377,10 @@ async function analyzeFiles() {
     currentPage = 0;
     renderTable();
     setMessage(historyMessage, "Histórico atualizado e salvo neste navegador.");
-    setMessage(message, `${result.summary.matched} de ${result.summary.previewCount} BRs da prévia encontradas no SPX. Nenhum status foi filtrado.`);
+    setMessage(message, `${result.summary.matched} de ${result.summary.previewCount} BRs da Base encontradas no SPX.`);
   } catch (error) {
     if (version !== analysisVersion) return;
     setMessage(message, `Não foi possível atualizar o histórico: ${error.message}`, true);
-  } finally {
-    if (version === analysisVersion) updateAnalyzeButton();
   }
 }
 
@@ -393,31 +405,31 @@ function downloadCSV() {
 
 function clearFiles() {
   analysisVersion += 1;
-  analysisStarted = false;
   analystInput.value = "";
   spxInput.value = "";
   previewVersion += 1;
   previewBRs = [];
   copyBRsButton.disabled = true;
-  setMessage(copyBRsMessage, "Selecione a prévia para copiar as BRs, uma por linha.");
+  setMessage(copyBRsMessage, "Selecione a Base para copiar as BRs, uma por linha.");
   setMessage(message, "Arquivos removidos. O histórico permanece salvo.");
-  updateAnalyzeButton();
 }
 
 function handleFileChange() {
-  if (analysisStarted && analystInput.files.length && spxInput.files.length) {
+  if (analystInput.files.length && spxInput.files.length) {
     analyzeFiles();
   } else {
     analysisVersion += 1;
-    updateAnalyzeButton();
-    setMessage(message, "Escolha os dois arquivos para começar.");
+    setMessage(message, analystInput.files.length || spxInput.files.length
+      ? "Falta um arquivo: o cruzamento começa assim que a Base e o SPX estiverem selecionados."
+      : "Selecione a Base e a exportação do SPX. O cruzamento é feito automaticamente.");
   }
 }
 
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   const dark = theme === "dark";
-  themeButton.textContent = dark ? "☀  Modo claro" : "☾  Modo escuro";
+  themeIcon.className = dark ? "i i-sun" : "i i-moon";
+  themeLabel.textContent = dark ? "Modo claro" : "Modo escuro";
   themeButton.setAttribute("aria-label", dark ? "Ativar tema claro" : "Ativar tema escuro");
 }
 
@@ -433,7 +445,6 @@ themeButton.addEventListener("click", () => {
 analystInput.addEventListener("change", () => { readPreviewBRs(); handleFileChange(); });
 spxInput.addEventListener("change", handleFileChange);
 copyBRsButton.addEventListener("click", copyPreviewBRs);
-analyzeButton.addEventListener("click", analyzeFiles);
 clearButton.addEventListener("click", clearFiles);
 downloadButton.addEventListener("click", downloadCSV);
 searchInput.addEventListener("input", () => { currentPage = 0; renderTable(); });
@@ -477,8 +488,8 @@ async function initialize() {
   } catch (error) {
     setMessage(historyMessage, `Não foi possível carregar o histórico: ${error.message}`, true);
   }
-  updateAnalyzeButton();
   updateFilterOptions();
   renderTable();
+  if (database && analystInput.files.length && spxInput.files.length) analyzeFiles();
 }
 initialize();
