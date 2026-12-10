@@ -1,4 +1,5 @@
 import { parseCSV, reconcile, serializeCSV } from "./core.js";
+import { addTrackingNumbers, loadHistory, TREATMENT_STATUSES, updateTreatment } from "./history.js";
 
 const analystInput = document.querySelector("#analyst-file");
 const spxInput = document.querySelector("#spx-file");
@@ -11,10 +12,111 @@ const summary = document.querySelector("#summary");
 const tableHead = document.querySelector("#table-head");
 const tableBody = document.querySelector("#table-body");
 const searchInput = document.querySelector("#search");
+const historySearch = document.querySelector("#history-search");
+const historyFilter = document.querySelector("#history-filter");
+const historyMessage = document.querySelector("#history-message");
+const historyList = document.querySelector("#history-list");
 
 let reconciliation;
 let analysisStarted = false;
 let analysisVersion = 0;
+let historyRecords = [];
+
+function historyError(error) {
+  const detail = error instanceof Error ? error.message : String(error);
+  historyMessage.textContent = `Não foi possível acessar ou salvar o histórico neste navegador: ${detail}`;
+  historyMessage.classList.toggle("error", true);
+}
+
+function showHistoryMessage(text) {
+  historyMessage.textContent = text;
+  historyMessage.classList.toggle("error", false);
+}
+
+function renderHistory(openTrackingNumber) {
+  const query = historySearch.value.trim().toLocaleUpperCase("pt-BR");
+  const records = historyRecords.filter((record) =>
+    record.trackingNumber.includes(query) && (!historyFilter.value || record.status === historyFilter.value)
+  );
+  const fragment = document.createDocumentFragment();
+
+  for (const record of records) {
+    const card = document.createElement("details");
+    card.className = "history-card";
+    card.open = record.trackingNumber === openTrackingNumber;
+    const heading = document.createElement("summary");
+    heading.textContent = `${record.trackingNumber} — ${record.status}`;
+    const content = document.createElement("div");
+    content.className = "history-content";
+    const form = document.createElement("form");
+    form.className = "treatment-form";
+    const statusLabel = document.createElement("label");
+    statusLabel.textContent = "Situação do tratamento";
+    const status = document.createElement("select");
+    for (const value of TREATMENT_STATUSES) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      status.append(option);
+    }
+    status.value = record.status;
+    statusLabel.append(status);
+    const noteLabel = document.createElement("label");
+    noteLabel.textContent = "Nova observação (opcional)";
+    const note = document.createElement("textarea");
+    note.placeholder = "Ex.: aguardando retorno do responsável";
+    noteLabel.append(note);
+    const saveButton = document.createElement("button");
+    saveButton.className = "button button-primary";
+    saveButton.type = "submit";
+    saveButton.textContent = "Salvar acompanhamento";
+    const formMessage = document.createElement("p");
+    formMessage.className = "message";
+    formMessage.setAttribute("role", "status");
+    formMessage.setAttribute("aria-live", "polite");
+    form.append(statusLabel, noteLabel, saveButton, formMessage);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      try {
+        historyRecords = updateTreatment(window.localStorage, record.trackingNumber, status.value, note.value);
+        showHistoryMessage("Acompanhamento salvo neste navegador.");
+        renderHistory(record.trackingNumber);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        formMessage.textContent = `Não foi possível salvar: ${detail}`;
+        formMessage.classList.toggle("error", true);
+      }
+    });
+
+    const entriesTitle = document.createElement("h3");
+    entriesTitle.textContent = "Alterações e observações";
+    const entries = document.createElement("ol");
+    entries.className = "history-entries";
+    for (const entry of [...record.entries].reverse()) {
+      const item = document.createElement("li");
+      const when = new Date(entry.timestamp).toLocaleString("pt-BR");
+      const action = entry.previousStatus === null
+        ? `Adicionada à prévia como ${entry.status}`
+        : entry.previousStatus === entry.status
+          ? `Observação em ${entry.status}`
+          : `${entry.previousStatus} → ${entry.status}`;
+      item.textContent = `${when} — ${action}${entry.note ? `\n${entry.note}` : ""}`;
+      entries.append(item);
+    }
+    content.append(form, entriesTitle, entries);
+    card.append(heading, content);
+    fragment.append(card);
+  }
+  if (records.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "table-note";
+    empty.textContent = historyRecords.length
+      ? "Nenhuma BR corresponde aos filtros."
+      : "Nenhuma BR registrada. Cruze os arquivos para iniciar o acompanhamento.";
+    fragment.append(empty);
+  }
+  historyList.replaceChildren(fragment);
+}
 
 function updateAnalyzeButton() {
   analyzeButton.disabled = !analystInput.files.length || !spxInput.files.length;
@@ -109,6 +211,14 @@ async function analyzeFiles({ scrollToResults = false } = {}) {
     const preview = parseCSV(analystText, "Prévia do analista");
     const spx = parseCSV(spxText, "Exportação do SPX");
     reconciliation = reconcile(preview, spx);
+    try {
+      const tnHeader = preview.headers.find((header) => header.toLocaleLowerCase("pt-BR") === "tn");
+      historyRecords = addTrackingNumbers(window.localStorage, preview.rows.map((row) => row[tnHeader]));
+      showHistoryMessage("Histórico disponível neste navegador.");
+      renderHistory();
+    } catch (error) {
+      historyError(error);
+    }
     renderSummary(reconciliation.summary);
     renderTable(reconciliation);
     results.hidden = false;
@@ -184,3 +294,12 @@ searchInput.addEventListener("input", () => {
     renderTable(reconciliation, searchInput.value);
   }
 });
+historySearch.addEventListener("input", () => renderHistory());
+historyFilter.addEventListener("change", () => renderHistory());
+
+try {
+  historyRecords = loadHistory(window.localStorage);
+  renderHistory();
+} catch (error) {
+  historyError(error);
+}

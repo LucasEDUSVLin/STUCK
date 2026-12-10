@@ -42,7 +42,7 @@
         <p class="privacy-note">Depois do primeiro cruzamento, selecione um novo CSV no campo correspondente para atualizar o resultado. O outro arquivo continua selecionado.</p>
         <div class="actions">
           <button id="analyze-button" class="button button-primary" type="button" disabled>Cruzar mercadorias</button>
-          <button id="clear-button" class="button button-secondary" type="button">Limpar</button>
+          <button id="clear-button" class="button button-secondary" type="button">Limpar arquivos</button>
         </div>
         <p id="message" class="message" role="status" aria-live="polite">Escolha os dois arquivos para começar.</p>
         <p class="privacy-note">Os arquivos são processados somente neste navegador. Nenhum dado é enviado a um servidor.</p>
@@ -67,6 +67,33 @@
           </table>
         </div>
         <p class="table-note">A tabela e o CSV mantêm todos os Status. As colunas do arquivo SPX aparecem com o prefixo “SPX:”.</p>
+      </section>
+
+      <section class="results" aria-labelledby="history-title">
+        <div class="section-heading">
+          <div>
+            <p class="step">03 / ACOMPANHAMENTO</p>
+            <h2 id="history-title">Histórico de tratamento</h2>
+          </div>
+        </div>
+        <p class="table-note">Cada BR da prévia é adicionada como pendente. Registre o tratamento independentemente do Status do SPX; as BRs permanecem aqui mesmo quando saem da prévia.</p>
+        <p class="table-note">Histórico salvo apenas neste navegador e dispositivo. Limpar os dados do navegador ou usar outro dispositivo pode apagá-lo ou torná-lo indisponível.</p>
+        <div class="history-filters">
+          <label>Buscar BR
+            <input id="history-search" class="search" type="search" placeholder="Digite o código BR">
+          </label>
+          <label>Filtrar por situação
+            <select id="history-filter" class="search">
+              <option value="">Todas</option>
+              <option>Pendente</option>
+              <option>Em tratamento</option>
+              <option>Aguardando resposta</option>
+              <option>Resolvida</option>
+            </select>
+          </label>
+        </div>
+        <p id="history-message" class="message" role="status" aria-live="polite"></p>
+        <div id="history-list" class="history-list"></div>
       </section>
     </main>
   </body>

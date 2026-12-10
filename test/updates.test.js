@@ -29,6 +29,8 @@ class Element {
     this.children = children;
   }
 
+  setAttribute() {}
+
   scrollIntoView() {}
 }
 
@@ -41,6 +43,13 @@ test("replacing files recalculates the result and ignores outdated reads", async
     },
     createElement: () => new Element(),
     createDocumentFragment: () => new Element(),
+  };
+  const saved = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (key) => saved.get(key) ?? null,
+      setItem: (key, value) => saved.set(key, value),
+    },
   };
   try {
     await import("../src/app.js");
@@ -93,5 +102,6 @@ test("replacing files recalculates the result and ignores outdated reads", async
     assert.equal(element("message").textContent, "Escolha os dois arquivos para começar.");
   } finally {
     delete globalThis.document;
+    delete globalThis.window;
   }
 });

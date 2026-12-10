@@ -23,7 +23,9 @@ body {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
 }
 
@@ -305,6 +307,78 @@ tbody tr:last-child td {
 
 .table-note {
   margin-top: 12px;
+}
+
+.history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.history-filters label,
+.treatment-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.history-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.history-card {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.history-card summary {
+  padding: 14px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.history-content {
+  padding: 0 14px 14px;
+}
+
+.treatment-form {
+  display: grid;
+  gap: 12px;
+  max-width: 600px;
+}
+
+.treatment-form select,
+.treatment-form textarea {
+  width: 100%;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.treatment-form textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.treatment-form button {
+  justify-self: start;
+}
+
+.history-entries {
+  padding-left: 20px;
+  color: #344452;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.history-entries li {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 [hidden] {
