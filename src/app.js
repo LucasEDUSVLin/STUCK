@@ -13,6 +13,8 @@ const tableBody = document.querySelector("#table-body");
 const searchInput = document.querySelector("#search");
 
 let reconciliation;
+let analysisStarted = false;
+let analysisVersion = 0;
 
 function updateAnalyzeButton() {
   analyzeButton.disabled = !analystInput.files.length || !spxInput.files.length;
@@ -83,15 +85,27 @@ function renderTable(data, query = "") {
   tableBody.replaceChildren(fragment);
 }
 
-async function analyzeFiles() {
+async function analyzeFiles({ scrollToResults = false } = {}) {
+  const version = ++analysisVersion;
+  const analystFile = analystInput.files[0];
+  const spxFile = spxInput.files[0];
+  if (!analystFile || !spxFile) {
+    return;
+  }
+  analysisStarted = true;
+  reconciliation = undefined;
+  results.hidden = true;
   analyzeButton.disabled = true;
   setMessage("Lendo e cruzando os arquivos...");
 
   try {
     const [analystText, spxText] = await Promise.all([
-      analystInput.files[0].text(),
-      spxInput.files[0].text(),
+      analystFile.text(),
+      spxFile.text(),
     ]);
+    if (version !== analysisVersion) {
+      return;
+    }
     const preview = parseCSV(analystText, "Prévia do analista");
     const spx = parseCSV(spxText, "Exportação do SPX");
     reconciliation = reconcile(preview, spx);
@@ -102,13 +116,20 @@ async function analyzeFiles() {
     setMessage(
       `${reconciliation.summary.matched} de ${reconciliation.summary.previewCount} mercadorias da prévia encontradas no SPX. Nenhum Status foi filtrado.`
     );
-    results.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (scrollToResults) {
+      results.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   } catch (error) {
+    if (version !== analysisVersion) {
+      return;
+    }
     reconciliation = undefined;
     results.hidden = true;
     setMessage(error instanceof Error ? error.message : "Não foi possível processar os arquivos.", true);
   } finally {
-    updateAnalyzeButton();
+    if (version === analysisVersion) {
+      updateAnalyzeButton();
+    }
   }
 }
 
@@ -127,6 +148,8 @@ function downloadCSV() {
 }
 
 function clearFiles() {
+  analysisVersion += 1;
+  analysisStarted = false;
   analystInput.value = "";
   spxInput.value = "";
   searchInput.value = "";
@@ -139,9 +162,21 @@ function clearFiles() {
   updateAnalyzeButton();
 }
 
-analystInput.addEventListener("change", updateAnalyzeButton);
-spxInput.addEventListener("change", updateAnalyzeButton);
-analyzeButton.addEventListener("click", analyzeFiles);
+function handleFileChange() {
+  if (analysisStarted && analystInput.files.length && spxInput.files.length) {
+    analyzeFiles();
+  } else {
+    analysisVersion += 1;
+    reconciliation = undefined;
+    results.hidden = true;
+    updateAnalyzeButton();
+    setMessage("Escolha os dois arquivos para começar.");
+  }
+}
+
+analystInput.addEventListener("change", handleFileChange);
+spxInput.addEventListener("change", handleFileChange);
+analyzeButton.addEventListener("click", () => analyzeFiles({ scrollToResults: true }));
 clearButton.addEventListener("click", clearFiles);
 downloadButton.addEventListener("click", downloadCSV);
 searchInput.addEventListener("input", () => {
