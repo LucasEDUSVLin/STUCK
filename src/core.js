@@ -157,6 +157,15 @@ function indexByTrackingNumber(rows, header, label) {
   return index;
 }
 
+export function previewTrackingNumbers(preview) {
+  const header = findHeader(preview.headers, "TN");
+  if (!header) {
+    throw new Error('Prévia do analista: não encontrei a coluna obrigatória "TN".');
+  }
+  indexByTrackingNumber(preview.rows, header, "Prévia do analista");
+  return preview.rows.map((row) => row[header].trim());
+}
+
 export function reconcile(preview, spx) {
   const previewTN = findHeader(preview.headers, "TN");
   const spxTN = findHeader(spx.headers, "SLS Tracking Number");

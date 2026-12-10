@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseCSV, reconcile, serializeCSV } from "../src/core.js";
+import { parseCSV, previewTrackingNumbers, reconcile, serializeCSV } from "../src/core.js";
+
+test("extracts validated TNs from the preview in order, preserving their contents", () => {
+  const preview = parseCSV(' tn ;Status\n" br1 ";A\nBR2;B\n', "prévia");
+  assert.deepEqual(previewTrackingNumbers(preview), ["br1", "BR2"]);
+  assert.throws(() => previewTrackingNumbers(parseCSV("Outro\nBR1", "prévia")), /coluna obrigatória "TN"/);
+  assert.throws(() => previewTrackingNumbers(parseCSV("TN,Status\n ,A", "prévia")), /está vazia/);
+  assert.throws(() => previewTrackingNumbers(parseCSV("TN\nBR1\nbr1", "prévia")), /mais de uma vez/);
+});
 
 test("rejects malformed quotes instead of silently changing field values", () => {
   for (const text of ['TN,Nota\nBR1,ab"cd"ef\n', 'TN,Nota\nBR1,"ok"suffix\n', 'TN,Nota\nBR1,"ok""\n']) {

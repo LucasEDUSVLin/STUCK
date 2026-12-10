@@ -5,7 +5,7 @@ Ferramenta para cruzar a prévia de mercadorias paradas do analista com a export
 ## Como usar
 
 1. Acesse o site publicado ou execute `python3 -m http.server 8000` e abra `http://localhost:8000`.
-2. Expanda **Importar e atualizar arquivos** e selecione a prévia do analista (CSV com coluna `TN`) e a exportação do SPX (CSV com `SLS Tracking Number`).
+2. Expanda **Importar e atualizar arquivos** e selecione a prévia do analista (CSV com coluna `TN`). Clique em **Copiar BRs da prévia** para copiar os códigos, um por linha, e colá-los no SPX. Depois selecione a exportação do SPX (CSV com `SLS Tracking Number`). A cópia usa somente a prévia selecionada, não o histórico, e depende da permissão de acesso à área de transferência.
 3. Clique em **Cruzar mercadorias**. Depois, substituir qualquer um dos CSVs refaz automaticamente o cruzamento com o outro.
 4. No histórico, filtre por operação, cidade, entregador, Status da prévia, Status SPX, avaria, cor, seleção e faixa de dias parados; pesquise por qualquer dado ou ordene por dias, valor, data ou BR. Clique em **Detalhes** para consultar todos os campos importados, incluindo os vazios. A seleção é temporária; as cores ficam salvas. O CSV exportado contém todo o histórico, mesmo com filtros ativos.
 

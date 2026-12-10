@@ -44,6 +44,15 @@ class Element {
 
 test("replacing files recalculates the result and ignores outdated reads", async () => {
   const elements = new Map();
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  let copied = "";
+  let clipboardError = false;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: {
+    clipboard: { writeText: async (text) => {
+      if (clipboardError) throw new Error("Permissão negada");
+      copied = text;
+    } },
+  } });
   globalThis.document = {
     documentElement: { dataset: {} },
     querySelector(selector) {
@@ -81,7 +90,26 @@ test("replacing files recalculates the result and ignores outdated reads", async
     );
     const trackingNumber = (index = 0) => element("table-body").children[0]?.children[index]?.children[1]?.children[0]?.textContent;
 
+    select("analyst-file", file("TN,Status\nBR1,OnHold\nBR2,Lost\n"));
+    await waitFor(() => !element("copy-brs-button").disabled);
+    element("copy-brs-button").dispatch("click");
+    await waitFor(() => copied === "BR1\nBR2");
+    assert.match(element("copy-brs-message").textContent, /2 BRs copiadas/);
+    clipboardError = true;
+    element("copy-brs-button").dispatch("click");
+    await waitFor(() => element("copy-brs-message").textContent.includes("Permissão negada"));
+    clipboardError = false;
+    select("analyst-file", file("Outro\nBR3\n"));
+    await waitFor(() => element("copy-brs-message").textContent.includes('coluna obrigatória "TN"'));
+    assert.equal(element("copy-brs-button").disabled, true);
+    let finishOldPreview;
+    select("analyst-file", { text: () => new Promise((resolve) => { finishOldPreview = resolve; }) });
     select("analyst-file", file("TN,Status\nBR1,OnHold\n"));
+    await waitFor(() => !element("copy-brs-button").disabled);
+    finishOldPreview("TN\nOLD\n");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    element("copy-brs-button").dispatch("click");
+    await waitFor(() => copied === "BR1");
     select("spx-file", file("SLS Tracking Number,Status\nBR1,Delivering\n"));
     await waitFor(() => !element("analyze-button").disabled);
     element("analyze-button").dispatch("click");
@@ -128,6 +156,8 @@ test("replacing files recalculates the result and ignores outdated reads", async
     let finishClearedRead;
     select("spx-file", { text: () => new Promise((resolve) => { finishClearedRead = resolve; }) });
     element("clear-button").dispatch("click");
+    assert.equal(element("copy-brs-button").disabled, true);
+    assert.match(element("copy-brs-message").textContent, /Selecione a prévia/);
     finishClearedRead("SLS Tracking Number,Status\nBR2,Outdated\n");
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(rowValues(1)[10], "Newest");
@@ -145,5 +175,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
   } finally {
     delete globalThis.document;
     delete globalThis.window;
+    if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
+    else delete globalThis.navigator;
   }
 });

@@ -1,4 +1,4 @@
-import { parseCSV, reconcile, serializeCSV } from "./core.js";
+import { parseCSV, previewTrackingNumbers, reconcile, serializeCSV } from "./core.js";
 import { loadHistory } from "./history.js";
 import { COLORS, saveColor, saveImport, tableData } from "./merchandise.js";
 import { initializeStorage, updateStorage } from "./storage.js";
@@ -8,6 +8,8 @@ const $ = (selector) => document.querySelector(selector);
 const analystInput = $("#analyst-file");
 const spxInput = $("#spx-file");
 const analyzeButton = $("#analyze-button");
+const copyBRsButton = $("#copy-brs-button");
+const copyBRsMessage = $("#copy-brs-message");
 const clearButton = $("#clear-button");
 const downloadButton = $("#download-button");
 const message = $("#message");
@@ -37,6 +39,45 @@ let database;
 let currentPage = 0;
 let analysisStarted = false;
 let analysisVersion = 0;
+let previewVersion = 0;
+let previewBRs = [];
+
+async function readPreviewBRs() {
+  const version = ++previewVersion;
+  const file = analystInput.files[0];
+  previewBRs = [];
+  copyBRsButton.disabled = true;
+  if (!file) {
+    setMessage(copyBRsMessage, "Selecione a prévia para copiar as BRs, uma por linha.");
+    return;
+  }
+  setMessage(copyBRsMessage, "Lendo as BRs da prévia...");
+  try {
+    const text = await file.text();
+    if (version !== previewVersion) return;
+    const numbers = previewTrackingNumbers(parseCSV(text, "Prévia do analista"));
+    if (!numbers.length) throw new Error("A prévia não contém mercadorias.");
+    previewBRs = numbers;
+    copyBRsButton.disabled = false;
+    setMessage(copyBRsMessage, `${numbers.length} BRs prontas para copiar, uma por linha.`);
+  } catch (error) {
+    if (version !== previewVersion) return;
+    setMessage(copyBRsMessage, `Não foi possível ler as BRs: ${error.message}`, true);
+  }
+}
+
+async function copyPreviewBRs() {
+  if (!previewBRs.length) return;
+  const version = previewVersion;
+  const count = previewBRs.length;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("A área de transferência não está disponível neste navegador.");
+    await navigator.clipboard.writeText(previewBRs.join("\n"));
+    if (version === previewVersion) setMessage(copyBRsMessage, `${count} BRs copiadas. Cole-as no SPX.`);
+  } catch (error) {
+    if (version === previewVersion) setMessage(copyBRsMessage, `Não foi possível copiar as BRs: ${error.message}`, true);
+  }
+}
 
 function showDetails(record) {
   detailTitle.textContent = `Mercadoria ${record.trackingNumber}`;
@@ -355,6 +396,10 @@ function clearFiles() {
   analysisStarted = false;
   analystInput.value = "";
   spxInput.value = "";
+  previewVersion += 1;
+  previewBRs = [];
+  copyBRsButton.disabled = true;
+  setMessage(copyBRsMessage, "Selecione a prévia para copiar as BRs, uma por linha.");
   setMessage(message, "Arquivos removidos. O histórico permanece salvo.");
   updateAnalyzeButton();
 }
@@ -385,8 +430,9 @@ themeButton.addEventListener("click", () => {
     setMessage(historyMessage, `Não foi possível salvar o tema: ${error.message}`, true);
   }
 });
-analystInput.addEventListener("change", handleFileChange);
+analystInput.addEventListener("change", () => { readPreviewBRs(); handleFileChange(); });
 spxInput.addEventListener("change", handleFileChange);
+copyBRsButton.addEventListener("click", copyPreviewBRs);
 analyzeButton.addEventListener("click", analyzeFiles);
 clearButton.addEventListener("click", clearFiles);
 downloadButton.addEventListener("click", downloadCSV);
