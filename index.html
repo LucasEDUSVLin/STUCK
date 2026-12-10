@@ -3,97 +3,48 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Cruze a prévia de mercadorias paradas com a exportação do SPX.">
-    <title>STUCK — Análise de mercadorias paradas</title>
+    <meta name="description" content="Acompanhe as mercadorias paradas em um só lugar.">
+    <title>STUCK — Mercadorias paradas</title>
     <link rel="stylesheet" href="./styles.css">
     <script type="module" src="./src/app.js"></script>
   </head>
   <body>
+    <header class="topbar">
+      <div class="brand"><span class="brand-icon" aria-hidden="true">S</span><div><h1>STUCK</h1><p>GESTÃO DE MERCADORIAS</p></div></div>
+      <button id="theme-button" class="button button-outline" type="button" aria-label="Ativar tema escuro">☾ <span>Modo escuro</span></button>
+    </header>
     <main class="page">
-      <header class="hero">
-        <p class="eyebrow">XPT · OPERAÇÕES</p>
-        <h1>STUCK</h1>
-        <p class="intro">Cruze a prévia do analista com a exportação do SPX e acompanhe todas as mercadorias paradas, sem filtrar por Status.</p>
-      </header>
+      <div class="heading"><div><p class="eyebrow">PAINEL DE OPERAÇÕES</p><h2>Histórico de mercadorias</h2><p>Acompanhe suas BRs, atualize as informações e organize suas marcações.</p></div></div>
 
-      <section class="panel" aria-labelledby="files-title">
+      <details class="panel imports" id="imports" open>
+        <summary><span><span class="section-icon" aria-hidden="true">↑</span><strong>Importar e atualizar arquivos</strong><small>Prévia do analista + exportação SPX</small></span><span class="disclosure" aria-hidden="true">⌄</span></summary>
+        <div class="imports-content">
+          <div class="file-grid">
+            <label class="file-card" for="analyst-file"><span class="file-title">01 &nbsp; Prévia do analista</span><span class="file-hint">CSV com a coluna TN</span><input id="analyst-file" type="file" accept=".csv,text/csv"></label>
+            <label class="file-card" for="spx-file"><span class="file-title">02 &nbsp; Exportação do SPX</span><span class="file-hint">CSV com SLS Tracking Number</span><input id="spx-file" type="file" accept=".csv,text/csv"></label>
+          </div>
+          <p class="note">Depois do primeiro cruzamento, substitua um CSV para atualizar automaticamente usando o outro arquivo selecionado.</p>
+          <div class="actions"><button id="analyze-button" class="button button-primary" type="button" disabled>Cruzar mercadorias</button><button id="clear-button" class="button button-outline" type="button">Limpar arquivos</button></div>
+          <p id="message" class="message" role="status" aria-live="polite">Escolha os dois arquivos para começar.</p>
+          <p class="note">Seus arquivos são processados neste navegador e não são enviados a um servidor.</p>
+        </div>
+      </details>
+
+      <section id="results" class="panel results" aria-labelledby="results-title">
         <div class="section-heading">
-          <div>
-            <p class="step">01 / ARQUIVOS</p>
-            <h2 id="files-title">Importar e atualizar arquivos</h2>
-          </div>
+          <div><p class="eyebrow">SUAS MERCADORIAS</p><h2 id="results-title">Histórico de mercadorias</h2><p class="note">Dados mais recentes por BR, inclusive mercadorias que não aparecem mais na prévia.</p></div>
+          <button id="download-button" class="button button-primary" type="button" disabled>↓ &nbsp; Baixar histórico CSV</button>
         </div>
-
-        <div class="file-grid">
-          <label class="file-card" for="analyst-file">
-            <span class="file-number">A</span>
-            <span class="file-title">Prévia do analista</span>
-            <span class="file-hint">O arquivo com a coluna TN</span>
-            <input id="analyst-file" type="file" accept=".csv,text/csv">
-          </label>
-          <label class="file-card" for="spx-file">
-            <span class="file-number">B</span>
-            <span class="file-title">Exportação do SPX</span>
-            <span class="file-hint">O arquivo com SLS Tracking Number</span>
-            <input id="spx-file" type="file" accept=".csv,text/csv">
-          </label>
-        </div>
-
-        <p class="privacy-note">Depois do primeiro cruzamento, selecione um novo CSV no campo correspondente para atualizar o resultado. O outro arquivo continua selecionado.</p>
-        <div class="actions">
-          <button id="analyze-button" class="button button-primary" type="button" disabled>Cruzar mercadorias</button>
-          <button id="clear-button" class="button button-secondary" type="button">Limpar arquivos</button>
-        </div>
-        <p id="message" class="message" role="status" aria-live="polite">Escolha os dois arquivos para começar.</p>
-        <p class="privacy-note">Os arquivos são processados somente neste navegador. Nenhum dado é enviado a um servidor.</p>
-      </section>
-
-      <section id="results" class="results" aria-labelledby="results-title" hidden>
-        <div class="section-heading results-heading">
-          <div>
-            <p class="step">02 / RESULTADO</p>
-            <h2 id="results-title">Conciliação das mercadorias</h2>
-          </div>
-          <button id="download-button" class="button button-primary" type="button">Baixar CSV consolidado</button>
-        </div>
-
         <div id="summary" class="summary" aria-live="polite"></div>
-        <label class="search-label" for="search">Filtrar a tabela</label>
-        <input id="search" class="search" type="search" placeholder="Buscar por BR, cidade, Status...">
-        <div class="table-wrap">
-          <table>
-            <thead id="table-head"></thead>
-            <tbody id="table-body"></tbody>
-          </table>
-        </div>
-        <p class="table-note">A tabela e o CSV mantêm todos os Status. As colunas do arquivo SPX aparecem com o prefixo “SPX:”.</p>
-      </section>
-
-      <section class="results" aria-labelledby="history-title">
-        <div class="section-heading">
-          <div>
-            <p class="step">03 / ACOMPANHAMENTO</p>
-            <h2 id="history-title">Histórico de tratamento</h2>
-          </div>
-        </div>
-        <p class="table-note">Cada BR da prévia é adicionada como pendente. Registre o tratamento independentemente do Status do SPX; as BRs permanecem aqui mesmo quando saem da prévia.</p>
-        <p class="table-note">Histórico salvo apenas neste navegador e dispositivo. Limpar os dados do navegador ou usar outro dispositivo pode apagá-lo ou torná-lo indisponível.</p>
-        <div class="history-filters">
-          <label>Buscar BR
-            <input id="history-search" class="search" type="search" placeholder="Digite o código BR">
-          </label>
-          <label>Filtrar por situação
-            <select id="history-filter" class="search">
-              <option value="">Todas</option>
-              <option>Pendente</option>
-              <option>Em tratamento</option>
-              <option>Aguardando resposta</option>
-              <option>Resolvida</option>
-            </select>
-          </label>
+        <div class="toolbar">
+          <label class="search-label" for="search">Buscar mercadoria<input id="search" class="search" type="search" placeholder="Buscar por BR, cidade, status..."></label>
+          <div class="selection-info" id="selection-info" aria-live="polite">0 selecionadas</div>
         </div>
         <p id="history-message" class="message" role="status" aria-live="polite"></p>
-        <div id="history-list" class="history-list"></div>
+        <div class="table-wrap"><table><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>
+        <p class="note table-note">Selecione as linhas para acompanhar sua lista e escolha uma cor individualmente. A seleção vale apenas durante esta sessão. O CSV inclui todas as mercadorias, mesmo com filtro ativo.</p>
+        <p class="note">Histórico e cores ficam somente neste navegador e dispositivo. Limpar os dados do navegador ou usar navegação privada pode apagá-los. Nenhum backup automático é feito.</p>
+        <p id="legacy-notice" class="note" hidden>Os registros anteriores de tratamento continuam salvos neste navegador, mas não aparecem nesta tela. <button id="legacy-download" class="text-button" type="button">Baixar cópia dos registros anteriores</button></p>
       </section>
     </main>
   </body>

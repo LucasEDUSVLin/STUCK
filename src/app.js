@@ -1,260 +1,200 @@
 import { parseCSV, reconcile, serializeCSV } from "./core.js";
-import { addTrackingNumbers, loadHistory, TREATMENT_STATUSES, updateTreatment } from "./history.js";
+import { loadHistory } from "./history.js";
+import { COLORS, includeLegacy, loadMerchandise, saveColor, saveImport, tableData } from "./merchandise.js";
 
-const analystInput = document.querySelector("#analyst-file");
-const spxInput = document.querySelector("#spx-file");
-const analyzeButton = document.querySelector("#analyze-button");
-const clearButton = document.querySelector("#clear-button");
-const downloadButton = document.querySelector("#download-button");
-const message = document.querySelector("#message");
-const results = document.querySelector("#results");
-const summary = document.querySelector("#summary");
-const tableHead = document.querySelector("#table-head");
-const tableBody = document.querySelector("#table-body");
-const searchInput = document.querySelector("#search");
-const historySearch = document.querySelector("#history-search");
-const historyFilter = document.querySelector("#history-filter");
-const historyMessage = document.querySelector("#history-message");
-const historyList = document.querySelector("#history-list");
-
-let reconciliation;
+const $ = (selector) => document.querySelector(selector);
+const analystInput = $("#analyst-file");
+const spxInput = $("#spx-file");
+const analyzeButton = $("#analyze-button");
+const clearButton = $("#clear-button");
+const downloadButton = $("#download-button");
+const message = $("#message");
+const historyMessage = $("#history-message");
+const summary = $("#summary");
+const tableHead = $("#table-head");
+const tableBody = $("#table-body");
+const searchInput = $("#search");
+const selectionInfo = $("#selection-info");
+const themeButton = $("#theme-button");
+const selected = new Set();
+let records = [];
 let analysisStarted = false;
 let analysisVersion = 0;
-let historyRecords = [];
+let latestSummary;
 
-function historyError(error) {
-  const detail = error instanceof Error ? error.message : String(error);
-  historyMessage.textContent = `Não foi possível acessar ou salvar o histórico neste navegador: ${detail}`;
-  historyMessage.classList.toggle("error", true);
-}
-
-function showHistoryMessage(text) {
-  historyMessage.textContent = text;
-  historyMessage.classList.toggle("error", false);
-}
-
-function renderHistory(openTrackingNumber) {
-  const query = historySearch.value.trim().toLocaleUpperCase("pt-BR");
-  const records = historyRecords.filter((record) =>
-    record.trackingNumber.includes(query) && (!historyFilter.value || record.status === historyFilter.value)
-  );
-  const fragment = document.createDocumentFragment();
-
-  for (const record of records) {
-    const card = document.createElement("details");
-    card.className = "history-card";
-    card.open = record.trackingNumber === openTrackingNumber;
-    const heading = document.createElement("summary");
-    heading.textContent = `${record.trackingNumber} — ${record.status}`;
-    const content = document.createElement("div");
-    content.className = "history-content";
-    const form = document.createElement("form");
-    form.className = "treatment-form";
-    const statusLabel = document.createElement("label");
-    statusLabel.textContent = "Situação do tratamento";
-    const status = document.createElement("select");
-    for (const value of TREATMENT_STATUSES) {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = value;
-      status.append(option);
-    }
-    status.value = record.status;
-    statusLabel.append(status);
-    const noteLabel = document.createElement("label");
-    noteLabel.textContent = "Nova observação (opcional)";
-    const note = document.createElement("textarea");
-    note.placeholder = "Ex.: aguardando retorno do responsável";
-    noteLabel.append(note);
-    const saveButton = document.createElement("button");
-    saveButton.className = "button button-primary";
-    saveButton.type = "submit";
-    saveButton.textContent = "Salvar acompanhamento";
-    const formMessage = document.createElement("p");
-    formMessage.className = "message";
-    formMessage.setAttribute("role", "status");
-    formMessage.setAttribute("aria-live", "polite");
-    form.append(statusLabel, noteLabel, saveButton, formMessage);
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      try {
-        historyRecords = updateTreatment(window.localStorage, record.trackingNumber, status.value, note.value);
-        showHistoryMessage("Acompanhamento salvo neste navegador.");
-        renderHistory(record.trackingNumber);
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        formMessage.textContent = `Não foi possível salvar: ${detail}`;
-        formMessage.classList.toggle("error", true);
-      }
-    });
-
-    const entriesTitle = document.createElement("h3");
-    entriesTitle.textContent = "Alterações e observações";
-    const entries = document.createElement("ol");
-    entries.className = "history-entries";
-    for (const entry of [...record.entries].reverse()) {
-      const item = document.createElement("li");
-      const when = new Date(entry.timestamp).toLocaleString("pt-BR");
-      const action = entry.previousStatus === null
-        ? `Adicionada à prévia como ${entry.status}`
-        : entry.previousStatus === entry.status
-          ? `Observação em ${entry.status}`
-          : `${entry.previousStatus} → ${entry.status}`;
-      item.textContent = `${when} — ${action}${entry.note ? `\n${entry.note}` : ""}`;
-      entries.append(item);
-    }
-    content.append(form, entriesTitle, entries);
-    card.append(heading, content);
-    fragment.append(card);
-  }
-  if (records.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "table-note";
-    empty.textContent = historyRecords.length
-      ? "Nenhuma BR corresponde aos filtros."
-      : "Nenhuma BR registrada. Cruze os arquivos para iniciar o acompanhamento.";
-    fragment.append(empty);
-  }
-  historyList.replaceChildren(fragment);
+function setMessage(element, text, isError = false) {
+  element.textContent = text;
+  element.classList.toggle("error", isError);
 }
 
 function updateAnalyzeButton() {
   analyzeButton.disabled = !analystInput.files.length || !spxInput.files.length;
 }
 
-function setMessage(text, isError = false) {
-  message.textContent = text;
-  message.classList.toggle("error", isError);
+function card(label, value) {
+  const element = document.createElement("div");
+  element.className = "summary-card";
+  const name = document.createElement("span");
+  name.className = "summary-label";
+  name.textContent = label;
+  const number = document.createElement("strong");
+  number.className = "summary-value";
+  number.textContent = String(value);
+  element.append(name, number);
+  return element;
 }
 
-function addSummaryCard(label, value) {
-  const card = document.createElement("div");
-  card.className = "summary-card";
-  const cardLabel = document.createElement("span");
-  cardLabel.className = "summary-label";
-  cardLabel.textContent = label;
-  const cardValue = document.createElement("span");
-  cardValue.className = "summary-value";
-  cardValue.textContent = value;
-  card.append(cardLabel, cardValue);
-  summary.append(card);
+function renderSummary() {
+  summary.replaceChildren(
+    card("Mercadorias no histórico", records.length),
+    card("Encontradas na última importação", latestSummary ? latestSummary.matched : "—"),
+    card("Sem correspondência no SPX", latestSummary ? latestSummary.missing : "—"),
+    card("Marcadas com cor", records.filter((record) => record.color).length),
+  );
 }
 
-function renderSummary(data) {
-  summary.replaceChildren();
-  addSummaryCard("Na prévia", data.previewCount);
-  addSummaryCard("No SPX", data.spxCount);
-  addSummaryCard("Encontradas", data.matched);
-  addSummaryCard("Sem correspondência", data.missing + data.spxOnly);
-}
-
-function renderTable(data, query = "") {
+function renderTable() {
+  const query = searchInput.value.trim().toLocaleLowerCase("pt-BR");
+  const visible = records.filter((record) =>
+    record.trackingNumber.toLocaleLowerCase("pt-BR").includes(query) ||
+    record.values.some((value) => value.toLocaleLowerCase("pt-BR").includes(query))
+  );
+  const { headers, rows } = tableData(visible.length ? visible : records);
   const headerRow = document.createElement("tr");
-  for (const header of data.headers) {
+  const selectCell = document.createElement("th");
+  const selectAll = document.createElement("input");
+  selectAll.type = "checkbox";
+  selectAll.setAttribute("aria-label", "Selecionar todas as mercadorias visíveis");
+  selectAll.disabled = visible.length === 0;
+  const selectedVisible = visible.filter((record) => selected.has(record.trackingNumber)).length;
+  selectAll.checked = visible.length > 0 && selectedVisible === visible.length;
+  selectAll.indeterminate = selectedVisible > 0 && selectedVisible < visible.length;
+  selectAll.addEventListener("change", () => {
+    for (const record of visible) {
+      if (selectAll.checked) selected.add(record.trackingNumber);
+      else selected.delete(record.trackingNumber);
+    }
+    renderTable();
+  });
+  selectCell.append(selectAll);
+  headerRow.append(selectCell);
+  for (const name of ["Cor", "Atualizada em", ...headers]) {
     const cell = document.createElement("th");
     cell.scope = "col";
-    cell.textContent = header;
+    cell.textContent = name;
     headerRow.append(cell);
   }
   tableHead.replaceChildren(headerRow);
-
-  const normalizedQuery = query.trim().toLocaleLowerCase("pt-BR");
-  const visibleRows = normalizedQuery
-    ? data.rows.filter((row) =>
-        row.some((value) => String(value).toLocaleLowerCase("pt-BR").includes(normalizedQuery))
-      )
-    : data.rows;
   const fragment = document.createDocumentFragment();
+  const visibleRows = visible.length ? rows : [];
+  visible.forEach((record, index) => {
+    const row = document.createElement("tr");
+    row.dataset.color = record.color;
+    const checkboxCell = document.createElement("td");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = selected.has(record.trackingNumber);
+    checkbox.setAttribute("aria-label", `Selecionar ${record.trackingNumber}`);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) selected.add(record.trackingNumber);
+      else selected.delete(record.trackingNumber);
+      renderTable();
+    });
+    checkboxCell.append(checkbox);
+    row.append(checkboxCell);
 
-  for (const row of visibleRows) {
-    const tableRow = document.createElement("tr");
-    for (const value of row) {
+    const colorCell = document.createElement("td");
+    const color = document.createElement("select");
+    color.className = "color-select";
+    color.setAttribute("aria-label", `Cor de ${record.trackingNumber}`);
+    for (const [value, label] of Object.entries(COLORS)) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      color.append(option);
+    }
+    color.value = record.color;
+    color.addEventListener("change", () => {
+      try {
+        records = saveColor(window.localStorage, record.trackingNumber, color.value);
+        setMessage(historyMessage, "Cor salva neste navegador.");
+        renderSummary();
+        renderTable();
+      } catch (error) {
+        color.value = record.color;
+        setMessage(historyMessage, `Não foi possível salvar a cor: ${error.message}`, true);
+      }
+    });
+    colorCell.append(color);
+    row.append(colorCell);
+    for (const value of [new Date(record.updatedAt).toLocaleString("pt-BR"), ...visibleRows[index]]) {
       const cell = document.createElement("td");
       cell.textContent = value;
-      tableRow.append(cell);
+      cell.title = value;
+      row.append(cell);
     }
-    fragment.append(tableRow);
-  }
-
-  if (visibleRows.length === 0) {
+    fragment.append(row);
+  });
+  if (!visible.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = data.headers.length;
-    cell.textContent = "Nenhuma mercadoria corresponde à busca.";
+    cell.colSpan = headers.length + 3;
+    cell.className = "empty";
+    cell.textContent = records.length ? "Nenhuma mercadoria corresponde à busca." : "Nenhuma mercadoria no histórico. Importe os arquivos para começar.";
     row.append(cell);
     fragment.append(row);
   }
   tableBody.replaceChildren(fragment);
+  selectionInfo.textContent = `${selected.size} selecionada${selected.size === 1 ? "" : "s"}`;
+  downloadButton.disabled = records.length === 0;
 }
 
-async function analyzeFiles({ scrollToResults = false } = {}) {
+async function analyzeFiles() {
   const version = ++analysisVersion;
   const analystFile = analystInput.files[0];
   const spxFile = spxInput.files[0];
-  if (!analystFile || !spxFile) {
-    return;
-  }
+  if (!analystFile || !spxFile) return;
   analysisStarted = true;
-  reconciliation = undefined;
-  results.hidden = true;
   analyzeButton.disabled = true;
-  setMessage("Lendo e cruzando os arquivos...");
-
+  setMessage(message, "Lendo e cruzando os arquivos...");
   try {
-    const [analystText, spxText] = await Promise.all([
-      analystFile.text(),
-      spxFile.text(),
-    ]);
-    if (version !== analysisVersion) {
-      return;
-    }
+    const [analystText, spxText] = await Promise.all([analystFile.text(), spxFile.text()]);
+    if (version !== analysisVersion) return;
     const preview = parseCSV(analystText, "Prévia do analista");
     const spx = parseCSV(spxText, "Exportação do SPX");
-    reconciliation = reconcile(preview, spx);
-    try {
-      const tnHeader = preview.headers.find((header) => header.toLocaleLowerCase("pt-BR") === "tn");
-      historyRecords = addTrackingNumbers(window.localStorage, preview.rows.map((row) => row[tnHeader]));
-      showHistoryMessage("Histórico disponível neste navegador.");
-      renderHistory();
-    } catch (error) {
-      historyError(error);
-    }
-    renderSummary(reconciliation.summary);
-    renderTable(reconciliation);
-    results.hidden = false;
-    searchInput.value = "";
-    setMessage(
-      `${reconciliation.summary.matched} de ${reconciliation.summary.previewCount} mercadorias da prévia encontradas no SPX. Nenhum Status foi filtrado.`
-    );
-    if (scrollToResults) {
-      results.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
+    const result = reconcile(preview, spx);
+    const trackingIndex = 1 + preview.headers.findIndex((header) => header.toLocaleLowerCase("pt-BR") === "tn");
+    records = saveImport(window.localStorage, result, trackingIndex);
+    latestSummary = result.summary;
+    renderSummary();
+    renderTable();
+    setMessage(historyMessage, "Histórico atualizado e salvo neste navegador.");
+    setMessage(message, `${result.summary.matched} de ${result.summary.previewCount} BRs da prévia encontradas no SPX. Nenhum status foi filtrado.`);
   } catch (error) {
-    if (version !== analysisVersion) {
-      return;
-    }
-    reconciliation = undefined;
-    results.hidden = true;
-    setMessage(error instanceof Error ? error.message : "Não foi possível processar os arquivos.", true);
+    if (version !== analysisVersion) return;
+    setMessage(message, `Não foi possível atualizar o histórico: ${error.message}`, true);
   } finally {
-    if (version === analysisVersion) {
-      updateAnalyzeButton();
-    }
+    if (version === analysisVersion) updateAnalyzeButton();
   }
 }
 
-function downloadCSV() {
-  if (!reconciliation) {
-    return;
-  }
-  const csv = `\uFEFF${serializeCSV(reconciliation.headers, reconciliation.rows)}`;
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
+function download(content, name, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = "STUCK_conciliacao.csv";
+  link.download = name;
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadCSV() {
+  const { headers, rows } = tableData(records);
+  download(
+    `\uFEFF${serializeCSV(["Cor da marcação", "Atualizada em", ...headers], rows.map((row, index) => [
+      COLORS[records[index].color], records[index].updatedAt, ...row,
+    ]))}`,
+    "STUCK_historico.csv", "text/csv;charset=utf-8",
+  );
 }
 
 function clearFiles() {
@@ -262,13 +202,7 @@ function clearFiles() {
   analysisStarted = false;
   analystInput.value = "";
   spxInput.value = "";
-  searchInput.value = "";
-  reconciliation = undefined;
-  results.hidden = true;
-  summary.replaceChildren();
-  tableHead.replaceChildren();
-  tableBody.replaceChildren();
-  setMessage("Escolha os dois arquivos para começar.");
+  setMessage(message, "Arquivos removidos. O histórico permanece salvo.");
   updateAnalyzeButton();
 }
 
@@ -277,29 +211,54 @@ function handleFileChange() {
     analyzeFiles();
   } else {
     analysisVersion += 1;
-    reconciliation = undefined;
-    results.hidden = true;
     updateAnalyzeButton();
-    setMessage("Escolha os dois arquivos para começar.");
+    setMessage(message, "Escolha os dois arquivos para começar.");
   }
 }
 
-analystInput.addEventListener("change", handleFileChange);
-spxInput.addEventListener("change", handleFileChange);
-analyzeButton.addEventListener("click", () => analyzeFiles({ scrollToResults: true }));
-clearButton.addEventListener("click", clearFiles);
-downloadButton.addEventListener("click", downloadCSV);
-searchInput.addEventListener("input", () => {
-  if (reconciliation) {
-    renderTable(reconciliation, searchInput.value);
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const dark = theme === "dark";
+  themeButton.textContent = dark ? "☀  Modo claro" : "☾  Modo escuro";
+  themeButton.setAttribute("aria-label", dark ? "Ativar tema claro" : "Ativar tema escuro");
+}
+
+themeButton.addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  applyTheme(next);
+  try {
+    window.localStorage.setItem("stuck-theme", next);
+  } catch (error) {
+    setMessage(historyMessage, `Não foi possível salvar o tema: ${error.message}`, true);
   }
 });
-historySearch.addEventListener("input", () => renderHistory());
-historyFilter.addEventListener("change", () => renderHistory());
+analystInput.addEventListener("change", handleFileChange);
+spxInput.addEventListener("change", handleFileChange);
+analyzeButton.addEventListener("click", analyzeFiles);
+clearButton.addEventListener("click", clearFiles);
+downloadButton.addEventListener("click", downloadCSV);
+searchInput.addEventListener("input", renderTable);
+$("#legacy-download").addEventListener("click", () => {
+  try {
+    const legacy = window.localStorage.getItem("stuck-treatment-history-v1");
+    if (legacy === null) throw new Error("Os registros anteriores não foram encontrados.");
+    download(legacy, "STUCK_tratamentos_anteriores.json", "application/json;charset=utf-8");
+  } catch (error) {
+    setMessage(historyMessage, `Não foi possível baixar os registros anteriores: ${error.message}`, true);
+  }
+});
 
 try {
-  historyRecords = loadHistory(window.localStorage);
-  renderHistory();
+  const storedTheme = window.localStorage.getItem("stuck-theme");
+  applyTheme(storedTheme === "dark" ? "dark" : "light");
+  records = loadMerchandise(window.localStorage);
+  const legacy = loadHistory(window.localStorage);
+  if (legacy.length) {
+    $("#legacy-notice").hidden = false;
+    records = includeLegacy(window.localStorage, legacy);
+  }
 } catch (error) {
-  historyError(error);
+  setMessage(historyMessage, `Não foi possível carregar o histórico: ${error.message}`, true);
 }
+renderSummary();
+renderTable();

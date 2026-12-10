@@ -10,6 +10,7 @@ class Element {
     this.hidden = false;
     this.disabled = false;
     this.textContent = "";
+    this.dataset = {};
     this.classList = { toggle() {} };
   }
 
@@ -37,6 +38,7 @@ class Element {
 test("replacing files recalculates the result and ignores outdated reads", async () => {
   const elements = new Map();
   globalThis.document = {
+    documentElement: { dataset: {} },
     querySelector(selector) {
       if (!elements.has(selector)) elements.set(selector, new Element());
       return elements.get(selector);
@@ -60,7 +62,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     };
     const file = (text) => ({ text: async () => text });
     const settle = () => new Promise((resolve) => setImmediate(resolve));
-    const rowValues = () => element("table-body").children[0].children[0].children.map((cell) => cell.textContent);
+    const rowValues = (index = 0) => element("table-body").children[0].children[index].children.slice(3).map((cell) => cell.textContent);
 
     select("analyst-file", file("TN,Status\nBR1,OnHold\n"));
     select("spx-file", file("SLS Tracking Number,Status\nBR1,Delivering\n"));
@@ -69,21 +71,20 @@ test("replacing files recalculates the result and ignores outdated reads", async
     assert.deepEqual(rowValues(), ["Encontrada no SPX", "BR1", "OnHold", "BR1", "Delivering"]);
 
     select("spx-file", file("SLS Tracking Number,Status\nBR1,Delivered\n"));
-    assert.equal(element("results").hidden, true);
     await settle();
     assert.deepEqual(rowValues(), ["Encontrada no SPX", "BR1", "OnHold", "BR1", "Delivered"]);
 
     select("analyst-file", file("TN,Status\nBR2,Lost\n"));
     await settle();
-    assert.deepEqual(rowValues(), ["Não encontrada no SPX", "BR2", "Lost", "", ""]);
+    assert.deepEqual(rowValues(1), ["Não encontrada no SPX", "BR2", "Lost", "", ""]);
 
     select("spx-file", file("wrong,Status\nBR2,Delivered\n"));
     await settle();
-    assert.equal(element("results").hidden, true);
     assert.match(element("message").textContent, /SLS Tracking Number/);
+    assert.deepEqual(rowValues(1), ["Não encontrada no SPX", "BR2", "Lost", "", ""]);
     select("spx-file", file("SLS Tracking Number,Status\nBR2,Delivered\n"));
     await settle();
-    assert.deepEqual(rowValues(), ["Encontrada no SPX", "BR2", "Lost", "BR2", "Delivered"]);
+    assert.deepEqual(rowValues(1), ["Encontrada no SPX", "BR2", "Lost", "BR2", "Delivered"]);
 
     let finishOldRead;
     select("spx-file", { text: () => new Promise((resolve) => { finishOldRead = resolve; }) });
@@ -91,15 +92,15 @@ test("replacing files recalculates the result and ignores outdated reads", async
     await settle();
     finishOldRead("SLS Tracking Number,Status\nBR2,Outdated\n");
     await settle();
-    assert.equal(rowValues()[4], "Newest");
+    assert.equal(rowValues(1)[4], "Newest");
 
     let finishClearedRead;
     select("spx-file", { text: () => new Promise((resolve) => { finishClearedRead = resolve; }) });
     element("clear-button").dispatch("click");
     finishClearedRead("SLS Tracking Number,Status\nBR2,Outdated\n");
     await settle();
-    assert.equal(element("results").hidden, true);
-    assert.equal(element("message").textContent, "Escolha os dois arquivos para começar.");
+    assert.equal(rowValues(1)[4], "Newest");
+    assert.equal(element("message").textContent, "Arquivos removidos. O histórico permanece salvo.");
   } finally {
     delete globalThis.document;
     delete globalThis.window;

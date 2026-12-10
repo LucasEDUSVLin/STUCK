@@ -1,25 +1,21 @@
 # STUCK
 
-Ferramenta local para cruzar a prévia de mercadorias paradas do analista com a exportação de pedidos do SPX.
+Ferramenta para cruzar a prévia de mercadorias paradas do analista com a exportação SPX e acompanhar um histórico de BRs.
 
 ## Como usar
 
-1. Inicie um servidor estático na pasta do projeto, por exemplo: `python3 -m http.server 8000`.
-2. Abra `http://localhost:8000` no navegador.
-3. Selecione a prévia do analista (CSV com a coluna `TN`) e a exportação do SPX (CSV com `SLS Tracking Number`).
-4. Clique em **Cruzar mercadorias** para visualizar a tabela e em **Baixar CSV consolidado** para exportar o resultado.
+1. Acesse o site publicado ou execute `python3 -m http.server 8000` e abra `http://localhost:8000`.
+2. Expanda **Importar e atualizar arquivos** e selecione a prévia do analista (CSV com coluna `TN`) e a exportação do SPX (CSV com `SLS Tracking Number`).
+3. Clique em **Cruzar mercadorias**. Depois, substituir qualquer um dos CSVs refaz automaticamente o cruzamento com o outro.
+4. No histórico, pesquise e selecione mercadorias e escolha uma cor individualmente em cada linha. A seleção é temporária; as cores ficam salvas. O CSV exportado contém todo o histórico, inclusive linhas ocultas pela busca.
 
-Para atualizar a análise, selecione um novo CSV no campo da prévia ou do SPX. O resultado é recalculado automaticamente usando o outro arquivo já selecionado. Se houver erro no arquivo novo, o resultado anterior deixa de ser exibido até a correção. Os arquivos selecionados e as tabelas consolidadas não permanecem após recarregar ou fechar a página.
+O histórico mantém os dados da última importação de cada BR, inclusive mercadorias que não aparecem mais na prévia. Cada nova importação substitui os dados daquela BR, sem manter versões anteriores. Se a atualização falhar, a tabela continua mostrando a última versão salva. O horário exibido indica quando os dados daquela BR foram importados; as contagens da última importação são zeradas ao recarregar a página.
 
-## Histórico de tratamento
+O histórico e as cores ficam apenas neste navegador e dispositivo, sem backup automático. Limpar os dados do navegador ou usar navegação privada pode apagá-los; trocar de navegador ou dispositivo não os transfere. **Limpar arquivos** não apaga o histórico. Arquivos CSV não são guardados nem enviados a um servidor, mas os campos importados são armazenados no navegador; evite compartilhar o dispositivo ou incluir dados sensíveis desnecessários.
 
-Após o cruzamento, cada BR da prévia é adicionada ao histórico como **Pendente**, independentemente do Status do SPX. Abra a BR na seção **Histórico de tratamento** para mudar a situação para **Em tratamento**, **Aguardando resposta** ou **Resolvida** e registrar observações. As alterações e observações ficam registradas com data e hora; é possível buscar por BR e filtrar por situação. Trocar ou limpar os arquivos não apaga o acompanhamento, inclusive das BRs que não estejam mais na prévia.
+Os registros de tratamento da versão anterior permanecem no navegador. Os códigos BR são trazidos para o histórico, mas os dados que não eram armazenados anteriormente só aparecem após nova importação. O aviso na tela permite baixar os registros anteriores em JSON; o tratamento anterior não é exibido ou alterado pela nova interface.
 
-O histórico é armazenado somente neste navegador e dispositivo, sem sincronização ou backup automático. Limpar os dados do navegador, usar navegação privada ou trocar de navegador/dispositivo pode apagar ou tornar o histórico indisponível. O botão **Limpar arquivos** não apaga o histórico. Não registre dados sensíveis nas observações.
-
-O cruzamento usa o código TN/BR, removendo espaços externos e ignorando diferenças entre maiúsculas e minúsculas. Todos os Status são mantidos; o aplicativo não filtra mercadorias por Status. As colunas da exportação do SPX recebem o prefixo `SPX:` para diferenciá-las das colunas da prévia.
-
-Os arquivos são processados no navegador e não são enviados a um servidor. Cabeçalhos duplicados, códigos vazios ou repetidos e registros com quantidade incorreta de campos são informados como erros para evitar cruzamentos ambíguos.
+O cruzamento usa o código TN/BR, removendo espaços externos e ignorando diferenças entre maiúsculas e minúsculas. Todos os Status são mantidos. As colunas do SPX recebem o prefixo `SPX:`. Cabeçalhos duplicados, códigos vazios ou repetidos e registros com quantidade incorreta de campos são informados como erros.
 
 ## Testes
 
