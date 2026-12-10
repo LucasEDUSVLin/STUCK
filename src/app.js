@@ -2,6 +2,7 @@ import { parseCSV, reconcile, serializeCSV } from "./core.js";
 import { loadHistory } from "./history.js";
 import { COLORS, saveColor, saveImport, tableData } from "./merchandise.js";
 import { initializeStorage, updateStorage } from "./storage.js";
+import { displayValue, filterRecords, formatCurrency, getField, summarize, uniqueValues } from "./analysis.js";
 
 const $ = (selector) => document.querySelector(selector);
 const analystInput = $("#analyst-file");
@@ -23,6 +24,12 @@ const pageInfo = $("#page-info");
 const merchandiseDialog = $("#merchandise-dialog");
 const detailTitle = $("#detail-title");
 const detailFields = $("#detail-fields");
+const filterFields = ["operation", "city", "courier", "analystStatus", "spxStatus", "damage", "color"];
+const filterControls = Object.fromEntries(filterFields.map((field) => [field, $(`#filter-${field}`)]));
+const minDaysFilter = $("#filter-minDays");
+const maxDaysFilter = $("#filter-maxDays");
+const sortFilter = $("#filter-sort");
+const selectedFilter = $("#filter-selected");
 const selected = new Set();
 const PAGE_SIZE = 100;
 let records = [];
@@ -30,7 +37,6 @@ let database;
 let currentPage = 0;
 let analysisStarted = false;
 let analysisVersion = 0;
-let latestSummary;
 
 function showDetails(record) {
   detailTitle.textContent = `Mercadoria ${record.trackingNumber}`;
@@ -70,25 +76,85 @@ function card(label, value) {
   return element;
 }
 
-function renderSummary() {
+function renderSummary(filtered) {
+  const analysis = summarize(filtered);
   summary.replaceChildren(
-    card("Mercadorias no histórico", records.length),
-    card("Encontradas na última importação", latestSummary ? latestSummary.matched : "—"),
-    card("Sem correspondência no SPX", latestSummary ? latestSummary.missing : "—"),
-    card("Marcadas com cor", records.filter((record) => record.color).length),
+    card("Mercadorias filtradas", analysis.count),
+    card("Valor total", analysis.totalValue),
+    card("Média de dias parados", analysis.averageDays),
+    card("Paradas há 7+ dias", analysis.overSevenDays),
+    card("Com avaria", analysis.damaged),
+    card("Encontradas no SPX", analysis.matchedSPX),
   );
 }
 
+function updateFilterOptions() {
+  const fields = {
+    operation: "operation",
+    city: "city",
+    courier: "courier",
+    analystStatus: "analystStatus",
+    spxStatus: "spxStatus",
+    damage: "damage",
+  };
+  for (const [controlName, recordField] of Object.entries(fields)) {
+    const control = filterControls[controlName];
+    const selectedValue = control.value;
+    const placeholder = control.options[0]?.textContent || "Todos";
+    control.replaceChildren();
+    const all = document.createElement("option");
+    all.value = "";
+    all.textContent = placeholder;
+    control.append(all);
+    for (const value of uniqueValues(records, recordField)) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = displayValue(value);
+      control.append(option);
+    }
+    if (records.some((record) => displayValue(getField(record, recordField)) === "Não informado")) {
+      const missing = document.createElement("option");
+      missing.value = "__missing__";
+      missing.textContent = "Não informado";
+      control.append(missing);
+    }
+    control.value = [...control.options].some((option) => option.value === selectedValue) ? selectedValue : "";
+  }
+  const colorControl = filterControls.color;
+  const selectedColor = colorControl.value;
+  colorControl.replaceChildren();
+  const allColors = document.createElement("option");
+  allColors.value = "";
+  allColors.textContent = "Todas";
+  colorControl.append(allColors);
+  for (const [value, label] of Object.entries(COLORS)) {
+    if (!value) continue;
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    colorControl.append(option);
+  }
+  colorControl.value = [...colorControl.options].some((option) => option.value === selectedColor) ? selectedColor : "";
+}
+
+function currentFilters() {
+  return {
+    query: searchInput.value,
+    minDays: minDaysFilter.value,
+    maxDays: maxDaysFilter.value,
+    sort: sortFilter.value,
+    selectedOnly: selectedFilter.checked,
+    selected,
+    ...Object.fromEntries(filterFields.map((field) => [field, filterControls[field].value])),
+  };
+}
+
 function renderTable() {
-  const query = searchInput.value.trim().toLocaleLowerCase("pt-BR");
-  const filtered = records.filter((record) =>
-    record.trackingNumber.toLocaleLowerCase("pt-BR").includes(query) ||
-    record.values.some((value) => value.toLocaleLowerCase("pt-BR").includes(query))
-  );
+  const filtered = filterRecords(records, currentFilters());
+  renderSummary(filtered);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   currentPage = Math.min(currentPage, pageCount - 1);
   const visible = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-  const { headers, rows } = tableData(visible.length ? visible : records.slice(0, 1));
   const headerRow = document.createElement("tr");
   const selectCell = document.createElement("th");
   selectCell.className = "sticky-select";
@@ -108,7 +174,28 @@ function renderTable() {
   });
   selectCell.append(selectAll);
   headerRow.append(selectCell);
-  for (const name of ["BR", "Cor", "Atualizada em", ...headers]) {
+  const columns = [
+    ["operation", "Operação"],
+    ["city", "Cidade"],
+    ["courier", "Entregador"],
+    ["analystStatus", "Status da prévia"],
+    ["stoppedDays", "Dias parados"],
+    ["value", "Valor"],
+    ["damage", "Avaria"],
+    ["spxStatus", "Status SPX"],
+    ["holdReason", "Motivo / observação SPX"],
+    ["currentStation", "Estação atual"],
+    ["currentStationReceived", "Entrada na estação"],
+    ["holdCount", "Vezes em espera"],
+    ["attempts", "Tentativas de entrega"],
+    ["orderSN", "Shopee Order SN"],
+    ["receivedTime", "Recebido no SPX"],
+    ["slaTarget", "Data-limite SLA"],
+    ["timeToSla", "Tempo para SLA"],
+    ["returnDestination", "Destino da devolução"],
+    ["pickupStation", "Estação de coleta"],
+  ];
+  for (const name of ["BR", "Cor", ...columns.map(([, label]) => label), "Detalhes"]) {
     const cell = document.createElement("th");
     if (name === "BR") cell.className = "sticky-br";
     cell.scope = "col";
@@ -117,8 +204,7 @@ function renderTable() {
   }
   tableHead.replaceChildren(headerRow);
   const fragment = document.createDocumentFragment();
-  const visibleRows = visible.length ? rows : [];
-  visible.forEach((record, index) => {
+  visible.forEach((record) => {
     const row = document.createElement("tr");
     row.dataset.color = record.color;
     const checkboxCell = document.createElement("td");
@@ -164,7 +250,6 @@ function renderTable() {
       try {
         records = await updateStorage(database, (storage) => saveColor(storage, record.trackingNumber, color.value));
         setMessage(historyMessage, "Cor salva neste navegador.");
-        renderSummary();
         renderTable();
       } catch (error) {
         color.value = record.color;
@@ -175,18 +260,28 @@ function renderTable() {
     });
     colorCell.append(color);
     row.append(colorCell);
-    for (const value of [new Date(record.updatedAt).toLocaleString("pt-BR"), ...visibleRows[index]]) {
+    for (const [field] of columns) {
       const cell = document.createElement("td");
-      cell.textContent = value;
+      const value = displayValue(getField(record, field));
+      cell.textContent = field === "value" && value !== "Não informado" ? formatCurrency(value) : value;
       cell.title = value;
       row.append(cell);
     }
+    const detailsCell = document.createElement("td");
+    const detailsButton = document.createElement("button");
+    detailsButton.type = "button";
+    detailsButton.className = "detail-button";
+    detailsButton.textContent = "ⓘ Ver todos";
+    detailsButton.setAttribute("aria-label", `Ver todas as informações de ${record.trackingNumber}`);
+    detailsButton.addEventListener("click", () => showDetails(record));
+    detailsCell.append(detailsButton);
+    row.append(detailsCell);
     fragment.append(row);
   });
   if (!visible.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = headers.length + 4;
+    cell.colSpan = columns.length + 4;
     cell.className = "empty";
     cell.textContent = records.length ? "Nenhuma mercadoria corresponde à busca." : "Nenhuma mercadoria no histórico. Importe os arquivos para começar.";
     row.append(cell);
@@ -198,6 +293,8 @@ function renderTable() {
   previousPage.disabled = currentPage === 0;
   nextPage.disabled = currentPage >= pageCount - 1;
   downloadButton.disabled = records.length === 0;
+  $("#reset-filters").disabled = !searchInput.value && filterFields.every((field) => !filterControls[field].value) &&
+    !minDaysFilter.value && !maxDaysFilter.value && !selectedFilter.checked && sortFilter.value === "days";
 }
 
 async function analyzeFiles() {
@@ -221,8 +318,8 @@ async function analyzeFiles() {
     });
     if (version !== analysisVersion || !saved) return;
     records = saved;
-    latestSummary = result.summary;
-    renderSummary();
+    updateFilterOptions();
+    currentPage = 0;
     renderTable();
     setMessage(historyMessage, "Histórico atualizado e salvo neste navegador.");
     setMessage(message, `${result.summary.matched} de ${result.summary.previewCount} BRs da prévia encontradas no SPX. Nenhum status foi filtrado.`);
@@ -294,6 +391,19 @@ analyzeButton.addEventListener("click", analyzeFiles);
 clearButton.addEventListener("click", clearFiles);
 downloadButton.addEventListener("click", downloadCSV);
 searchInput.addEventListener("input", () => { currentPage = 0; renderTable(); });
+for (const control of [...Object.values(filterControls), minDaysFilter, maxDaysFilter, sortFilter, selectedFilter]) {
+  control.addEventListener("change", () => { currentPage = 0; renderTable(); });
+}
+$("#reset-filters").addEventListener("click", () => {
+  searchInput.value = "";
+  for (const control of Object.values(filterControls)) control.value = "";
+  minDaysFilter.value = "";
+  maxDaysFilter.value = "";
+  sortFilter.value = "days";
+  selectedFilter.checked = false;
+  currentPage = 0;
+  renderTable();
+});
 previousPage.addEventListener("click", () => { currentPage -= 1; renderTable(); });
 nextPage.addEventListener("click", () => { currentPage += 1; renderTable(); });
 $("#legacy-download").addEventListener("click", () => {
@@ -322,7 +432,7 @@ async function initialize() {
     setMessage(historyMessage, `Não foi possível carregar o histórico: ${error.message}`, true);
   }
   updateAnalyzeButton();
-  renderSummary();
+  updateFilterOptions();
   renderTable();
 }
 initialize();

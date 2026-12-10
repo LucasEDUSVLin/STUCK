@@ -36,6 +36,20 @@
           <button id="download-button" class="button button-primary" type="button" disabled><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12m-5-5 5 5 5-5M4 19v1h16v-1"/></svg> Baixar histórico CSV</button>
         </div>
         <div id="summary" class="summary" aria-live="polite"></div>
+        <div class="filter-heading"><div><h3>Filtros de análise</h3><p class="note">Combine cidade, entregador, Status, dias parados e avaria.</p></div><button id="reset-filters" class="button button-outline" type="button">Limpar filtros</button></div>
+        <div id="filters" class="filters">
+          <label>Operação<select id="filter-operation" class="filter-control"><option value="">Todas</option></select></label>
+          <label>Cidade<select id="filter-city" class="filter-control"><option value="">Todas</option></select></label>
+          <label>Entregador<select id="filter-courier" class="filter-control"><option value="">Todos</option></select></label>
+          <label>Status da prévia<select id="filter-analystStatus" class="filter-control"><option value="">Todos</option></select></label>
+          <label>Status SPX<select id="filter-spxStatus" class="filter-control"><option value="">Todos</option></select></label>
+          <label>Avaria<select id="filter-damage" class="filter-control"><option value="">Todas</option></select></label>
+          <label>Cor<select id="filter-color" class="filter-control"><option value="">Todas</option></select></label>
+          <label class="selection-filter"><input id="filter-selected" type="checkbox"> Somente selecionadas</label>
+          <label>Dias parados · mín.<input id="filter-minDays" class="filter-control" type="number" min="0" placeholder="0"></label>
+          <label>Dias parados · máx.<input id="filter-maxDays" class="filter-control" type="number" min="0" placeholder="Sem limite"></label>
+          <label>Ordenar por<select id="filter-sort" class="filter-control"><option value="days">Mais dias parados</option><option value="value">Maior valor</option><option value="updated">Atualização recente</option><option value="tracking">Código BR</option></select></label>
+        </div>
         <div class="toolbar">
           <label class="search-label" for="search">Buscar mercadoria<input id="search" class="search" type="search" placeholder="Buscar por BR, cidade, status..."></label>
           <div class="selection-info" id="selection-info" aria-live="polite">0 selecionadas</div>
