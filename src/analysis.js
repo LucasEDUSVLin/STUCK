@@ -50,16 +50,16 @@ export function uniqueValues(records, field) {
 
 function numericValue(value) {
   const cleaned = value.trim().replace(/[^\d,.-]/g, "");
-  if (!cleaned) return 0;
+  if (!cleaned) return null;
   const normalized = cleaned.includes(",")
     ? cleaned.replace(/\./g, "").replace(",", ".")
     : cleaned;
   const result = Number(normalized);
-  return Number.isFinite(result) ? result : 0;
+  return Number.isFinite(result) ? result : null;
 }
 
 export function formatCurrency(value) {
-  return numericValue(value).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return (numericValue(value) ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
 export function filterRecords(records, filters) {
@@ -74,14 +74,14 @@ export function filterRecords(records, filters) {
     if (filters.color && record.color !== filters.color) return false;
     if (filters.selectedOnly && !filters.selected?.has(record.trackingNumber)) return false;
     const days = numericValue(getField(record, "stoppedDays"));
-    if (filters.minDays != null && filters.minDays !== "" && days < Number(filters.minDays)) return false;
-    if (filters.maxDays != null && filters.maxDays !== "" && days > Number(filters.maxDays)) return false;
+    if (filters.minDays != null && filters.minDays !== "" && (days === null || days < Number(filters.minDays))) return false;
+    if (filters.maxDays != null && filters.maxDays !== "" && (days === null || days > Number(filters.maxDays))) return false;
     return true;
   });
 
   const sorters = {
-    days: (a, b) => numericValue(getField(b, "stoppedDays")) - numericValue(getField(a, "stoppedDays")),
-    value: (a, b) => numericValue(getField(b, "value")) - numericValue(getField(a, "value")),
+    days: (a, b) => (numericValue(getField(b, "stoppedDays")) ?? -Infinity) - (numericValue(getField(a, "stoppedDays")) ?? -Infinity) || 0,
+    value: (a, b) => (numericValue(getField(b, "value")) ?? -Infinity) - (numericValue(getField(a, "value")) ?? -Infinity) || 0,
     updated: (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
     tracking: (a, b) => a.trackingNumber.localeCompare(b.trackingNumber, "pt-BR"),
   };
@@ -89,8 +89,8 @@ export function filterRecords(records, filters) {
 }
 
 export function summarize(records) {
-  const totalValue = records.reduce((sum, record) => sum + numericValue(getField(record, "value")), 0);
-  const days = records.map((record) => numericValue(getField(record, "stoppedDays")));
+  const totalValue = records.reduce((sum, record) => sum + (numericValue(getField(record, "value")) ?? 0), 0);
+  const days = records.map((record) => numericValue(getField(record, "stoppedDays"))).filter((value) => value !== null);
   const damaged = records.filter((record) => {
     const value = getField(record, "damage").trim().toLocaleLowerCase("pt-BR");
     return !["", "não", "nao", "n", "no", "false", "0", "null"].includes(value);
@@ -100,7 +100,7 @@ export function summarize(records) {
     totalValue: totalValue.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }),
     averageDays: days.length
       ? (days.reduce((sum, value) => sum + value, 0) / days.length).toLocaleString("pt-BR", { maximumFractionDigits: 1 })
-      : "0",
+      : "Não informado",
     overSevenDays: days.filter((value) => value >= 7).length,
     damaged,
     matchedSPX: records.filter((record) => getField(record, "reconciliation") === "Encontrada no SPX").length,

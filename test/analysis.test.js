@@ -45,3 +45,11 @@ test("calculates useful analysis metrics using Brazilian currency formats", () =
     matchedSPX: 2,
   });
 });
+
+test("missing days and values are not counted as zero", () => {
+  const rec = (days, value) => ({ trackingNumber: "BR", color: "", updatedAt: "", headers: ["Dias parados", "Valor"], values: [days, value] });
+  const result = summarize([rec("10", "50,00"), rec("null", "")]);
+  assert.equal(result.averageDays, "10");
+  assert.equal(result.overSevenDays, 1);
+  assert.equal(filterRecords([rec("10", ""), rec("", "")], { minDays: "0" }).length, 1);
+});
