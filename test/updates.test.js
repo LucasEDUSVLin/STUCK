@@ -7,12 +7,18 @@ class Element {
     this.children = [];
     this.listeners = {};
     this.files = [];
-    this.value = "";
+    this._value = "";
     this.hidden = false;
     this.disabled = false;
     this.textContent = "";
     this.dataset = {};
     this.classList = { toggle() {} };
+  }
+
+  get value() { return this._value; }
+  set value(value) {
+    this._value = value;
+    if (value === "") this.files = [];
   }
 
   addEventListener(type, handler) {
@@ -56,7 +62,12 @@ test("replacing files recalculates the result and ignores outdated reads", async
   globalThis.document = {
     documentElement: { dataset: {} },
     querySelector(selector) {
-      if (!elements.has(selector)) elements.set(selector, new Element());
+      if (!elements.has(selector)) {
+        const element = new Element();
+        if (selector === "#spx-file") element.disabled = true;
+        if (selector === "#analysis-spinner") element.hidden = true;
+        elements.set(selector, element);
+      }
       return elements.get(selector);
     },
     createElement: () => new Element(),
@@ -90,8 +101,10 @@ test("replacing files recalculates the result and ignores outdated reads", async
     );
     const trackingNumber = (index = 0) => element("table-body").children[0]?.children[index]?.children[1]?.children[0]?.textContent;
 
+    assert.equal(element("spx-file").disabled, true);
     select("analyst-file", file("TN,Status\nBR1,OnHold\nBR2,Lost\n"));
     await waitFor(() => !element("copy-brs-button").disabled);
+    assert.equal(element("spx-file").disabled, false);
     element("copy-brs-button").dispatch("click");
     await waitFor(() => copied === "BR1\nBR2");
     assert.match(element("copy-brs-message").textContent, /2 BRs copiadas/);
@@ -102,6 +115,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     select("analyst-file", file("Outro\nBR3\n"));
     await waitFor(() => element("copy-brs-message").textContent.includes('coluna obrigatória "TN"'));
     assert.equal(element("copy-brs-button").disabled, true);
+    assert.equal(element("spx-file").disabled, true);
     let finishOldPreview;
     select("analyst-file", { text: () => new Promise((resolve) => { finishOldPreview = resolve; }) });
     select("analyst-file", file("TN,Status\nBR1,OnHold\n"));
@@ -110,8 +124,13 @@ test("replacing files recalculates the result and ignores outdated reads", async
     await new Promise((resolve) => setTimeout(resolve, 20));
     element("copy-brs-button").dispatch("click");
     await waitFor(() => copied === "BR1");
-    select("spx-file", file("SLS Tracking Number,Status\nBR1,Delivering\n"));
+    let finishFirstSpx;
+    select("spx-file", { text: () => new Promise((resolve) => { finishFirstSpx = resolve; }) });
+    assert.equal(element("analysis-spinner").hidden, false);
+    await waitFor(() => finishFirstSpx);
+    finishFirstSpx("SLS Tracking Number,Status\nBR1,Delivering\n");
     await waitFor(() => rowValues()?.[5] === "Delivering");
+    assert.equal(element("analysis-spinner").hidden, true);
     assert.equal(trackingNumber(), "BR1");
     assert.equal(rowValues()[5], "Delivering");
     element("table-body").children[0].children[0].children.at(-1).children[0].dispatch("click");
@@ -134,6 +153,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
 
     select("spx-file", file("wrong,Status\nBR2,Delivered\n"));
     await waitFor(() => element("message").textContent.includes("SLS Tracking Number"));
+    assert.equal(element("analysis-spinner").hidden, true);
     assert.match(element("message").textContent, /SLS Tracking Number/);
     assert.equal(rowValues(1)[5], "Não informado");
     select("spx-file", file("SLS Tracking Number,Status\nBR2,Delivered\n"));
@@ -142,16 +162,41 @@ test("replacing files recalculates the result and ignores outdated reads", async
 
     let finishOldRead;
     select("spx-file", { text: () => new Promise((resolve) => { finishOldRead = resolve; }) });
+    await waitFor(() => finishOldRead);
     select("spx-file", file("SLS Tracking Number,Status\nBR2,Newest\n"));
     await waitFor(() => rowValues(1)?.[5] === "Newest");
     finishOldRead("SLS Tracking Number,Status\nBR2,Outdated\n");
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(rowValues(1)[5], "Newest");
 
+    let finishSuperseded;
+    let finishCurrent;
+    select("spx-file", { text: () => new Promise((resolve) => { finishSuperseded = resolve; }) });
+    await waitFor(() => finishSuperseded);
+    select("spx-file", { text: () => new Promise((resolve) => { finishCurrent = resolve; }) });
+    await waitFor(() => finishCurrent);
+    finishSuperseded("SLS Tracking Number,Status\nBR2,Outdated\n");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(element("analysis-spinner").hidden, false);
+    finishCurrent("SLS Tracking Number,Status\nBR2,Newest\n");
+    await waitFor(() => element("analysis-spinner").hidden);
+
+    select("spx-file", file("SLS Tracking Number,Status\nBR2,Newest\n"));
+    await waitFor(() => element("analysis-spinner").hidden);
+    select("analyst-file", file("Outro\nBR2\n"));
+    await waitFor(() => element("copy-brs-message").textContent.includes('coluna obrigatória "TN"'));
+    assert.equal(element("spx-file").disabled, true);
+    assert.equal(rowValues(1)[5], "Newest");
+    select("analyst-file", file("TN,Status\nBR2,Lost\n"));
+    await waitFor(() => !element("spx-file").disabled && element("analysis-spinner").hidden);
+
     let finishClearedRead;
     select("spx-file", { text: () => new Promise((resolve) => { finishClearedRead = resolve; }) });
+    await waitFor(() => finishClearedRead);
     element("clear-button").dispatch("click");
     assert.equal(element("copy-brs-button").disabled, true);
+    assert.equal(element("spx-file").disabled, true);
+    assert.equal(element("analysis-spinner").hidden, true);
     assert.match(element("copy-brs-message").textContent, /Selecione a Base/);
     finishClearedRead("SLS Tracking Number,Status\nBR2,Outdated\n");
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -160,6 +205,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
 
     const trackingNumbers = Array.from({ length: 101 }, (_, index) => `BR${index + 100}`);
     select("analyst-file", file(`TN,Status\n${trackingNumbers.map((tn) => `${tn},OnHold`).join("\n")}\n`));
+    await waitFor(() => !element("spx-file").disabled);
     select("spx-file", file(`SLS Tracking Number,Status\n${trackingNumbers.map((tn) => `${tn},Delivered`).join("\n")}\n`));
     await waitFor(() => element("page-info").textContent.includes("103 mercadorias"));
     assert.equal(element("table-body").children[0].children.length, 100);

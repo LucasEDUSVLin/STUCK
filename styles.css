@@ -115,6 +115,11 @@ button, select, summary, input[type="checkbox"] { cursor: pointer; }
 .note { margin: 8px 0 0; color: var(--muted); font-size: .76rem; line-height: 1.5; }
 .message { min-height: 1.2em; margin: 10px 0 0; color: var(--muted); font-size: .8rem; }
 .message.error { color: var(--error); font-weight: 600; }
+.analysis-status { display: flex; align-items: center; gap: 9px; margin-top: 10px; }
+.analysis-status .message { margin: 0; }
+.spinner { flex: none; width: 18px; height: 18px; border: 2px solid var(--line); border-top-color: var(--orange); border-radius: 50%; animation: spin .75s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-color: var(--orange); border-right-color: transparent; } }
 
 .imports { margin-bottom: 18px; }
 .imports summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-radius: 12px; list-style: none; }
@@ -135,6 +140,8 @@ button, select, summary, input[type="checkbox"] { cursor: pointer; }
 .file-hint { color: var(--muted); font-size: .76rem; }
 .file-card input { width: 100%; margin-top: 4px; color: var(--muted); font-size: .78rem; }
 .file-card input::file-selector-button { margin-right: 10px; padding: 6px 12px; border: 1px solid var(--orange); border-radius: 7px; background: var(--panel); color: var(--orange); font-weight: 650; cursor: pointer; }
+.file-card input:disabled { opacity: .55; cursor: not-allowed; }
+.file-card input:disabled::file-selector-button { cursor: not-allowed; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 
 .results { padding: 18px; }

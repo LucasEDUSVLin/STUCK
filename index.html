@@ -26,14 +26,14 @@
         <div class="imports-content">
           <div class="file-grid">
             <label class="file-card" for="analyst-file"><span class="file-step">1</span><span class="file-body"><span class="file-title">Base</span><span class="file-hint">CSV com a coluna TN. Usamos apenas BR, Cidade, Entregador, Valor e Avaria.</span><input id="analyst-file" type="file" accept=".csv,text/csv"></span></label>
-            <label class="file-card" for="spx-file"><span class="file-step">2</span><span class="file-body"><span class="file-title">Exportação do SPX</span><span class="file-hint">CSV com SLS Tracking Number. Traz o Status atualizado.</span><input id="spx-file" type="file" accept=".csv,text/csv"></span></label>
+            <label class="file-card" for="spx-file"><span class="file-step">2</span><span class="file-body"><span class="file-title">Exportação do SPX</span><span id="spx-hint" class="file-hint">Selecione uma Base válida primeiro. O CSV do SPX deve conter SLS Tracking Number.</span><input id="spx-file" type="file" accept=".csv,text/csv" aria-describedby="spx-hint" disabled></span></label>
           </div>
           <div class="actions">
             <button id="copy-brs-button" class="button button-primary" type="button" disabled><span class="i i-copy" aria-hidden="true"></span>Copiar BRs da Base</button>
             <button id="clear-button" class="button button-outline" type="button"><span class="i i-trash" aria-hidden="true"></span>Limpar arquivos</button>
           </div>
           <p id="copy-brs-message" class="message" role="status" aria-live="polite">Selecione a Base para copiar as BRs, uma por linha.</p>
-          <p id="message" class="message" role="status" aria-live="polite">Selecione a Base e a exportação do SPX. O cruzamento é feito automaticamente.</p>
+          <div class="analysis-status"><span id="analysis-spinner" class="spinner" aria-hidden="true" hidden></span><p id="message" class="message" role="status" aria-live="polite">Selecione a Base primeiro para liberar a importação do SPX.</p></div>
           <p class="note">Seus arquivos são processados neste navegador e não são enviados a um servidor.</p>
         </div>
       </details>

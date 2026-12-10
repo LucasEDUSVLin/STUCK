@@ -12,6 +12,7 @@ const copyBRsMessage = $("#copy-brs-message");
 const clearButton = $("#clear-button");
 const downloadButton = $("#download-button");
 const message = $("#message");
+const analysisSpinner = $("#analysis-spinner");
 const historyMessage = $("#history-message");
 const summary = $("#summary");
 const tableHead = $("#table-head");
@@ -42,16 +43,25 @@ let analysisVersion = 0;
 let previewVersion = 0;
 let previewBRs = [];
 
+function setAnalyzing(isAnalyzing) {
+  analysisSpinner.hidden = !isAnalyzing;
+}
+
 async function readPreviewBRs() {
   const version = ++previewVersion;
   const file = analystInput.files[0];
+  analysisVersion += 1;
+  setAnalyzing(false);
+  spxInput.disabled = true;
   previewBRs = [];
   copyBRsButton.disabled = true;
   if (!file) {
     setMessage(copyBRsMessage, "Selecione a Base para copiar as BRs, uma por linha.");
+    setMessage(message, "Selecione a Base primeiro para liberar a importação do SPX.");
     return;
   }
   setMessage(copyBRsMessage, "Lendo as BRs da Base...");
+  setMessage(message, "Validando a Base...");
   try {
     const text = await file.text();
     if (version !== previewVersion) return;
@@ -59,10 +69,13 @@ async function readPreviewBRs() {
     if (!numbers.length) throw new Error("A Base não contém mercadorias.");
     previewBRs = numbers;
     copyBRsButton.disabled = false;
+    spxInput.disabled = false;
     setMessage(copyBRsMessage, `${numbers.length} BRs prontas para copiar, uma por linha.`);
+    handleFileChange();
   } catch (error) {
     if (version !== previewVersion) return;
     setMessage(copyBRsMessage, `Não foi possível ler as BRs: ${error.message}`, true);
+    setMessage(message, "Corrija a Base antes de importar o SPX.", true);
   }
 }
 
@@ -354,13 +367,16 @@ async function analyzeFiles() {
   const version = ++analysisVersion;
   const analystFile = analystInput.files[0];
   const spxFile = spxInput.files[0];
-  if (!analystFile || !spxFile) return;
+  if (!analystFile || !spxFile || !previewBRs.length || spxInput.disabled) return;
   if (!database) {
     setMessage(message, "O histórico ainda não está disponível. Os arquivos serão cruzados assim que ele carregar.");
     return;
   }
+  setAnalyzing(true);
   setMessage(message, "Lendo e cruzando os arquivos...");
   try {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (version !== analysisVersion) return;
     const [analystText, spxText] = await Promise.all([analystFile.text(), spxFile.text()]);
     if (version !== analysisVersion) return;
     const preview = trimBase(parseCSV(analystText, "Base"));
@@ -381,6 +397,8 @@ async function analyzeFiles() {
   } catch (error) {
     if (version !== analysisVersion) return;
     setMessage(message, `Não foi possível atualizar o histórico: ${error.message}`, true);
+  } finally {
+    if (version === analysisVersion) setAnalyzing(false);
   }
 }
 
@@ -405,8 +423,10 @@ function downloadCSV() {
 
 function clearFiles() {
   analysisVersion += 1;
+  setAnalyzing(false);
   analystInput.value = "";
   spxInput.value = "";
+  spxInput.disabled = true;
   previewVersion += 1;
   previewBRs = [];
   copyBRsButton.disabled = true;
@@ -415,13 +435,14 @@ function clearFiles() {
 }
 
 function handleFileChange() {
-  if (analystInput.files.length && spxInput.files.length) {
+  if (previewBRs.length && !spxInput.disabled && analystInput.files.length && spxInput.files.length) {
     analyzeFiles();
   } else {
     analysisVersion += 1;
+    setAnalyzing(false);
     setMessage(message, analystInput.files.length || spxInput.files.length
       ? "Falta um arquivo: o cruzamento começa assim que a Base e o SPX estiverem selecionados."
-      : "Selecione a Base e a exportação do SPX. O cruzamento é feito automaticamente.");
+      : "Selecione a Base primeiro para liberar a importação do SPX.");
   }
 }
 
@@ -442,7 +463,7 @@ themeButton.addEventListener("click", () => {
     setMessage(historyMessage, `Não foi possível salvar o tema: ${error.message}`, true);
   }
 });
-analystInput.addEventListener("change", () => { readPreviewBRs(); handleFileChange(); });
+analystInput.addEventListener("change", readPreviewBRs);
 spxInput.addEventListener("change", handleFileChange);
 copyBRsButton.addEventListener("click", copyPreviewBRs);
 clearButton.addEventListener("click", clearFiles);
@@ -490,6 +511,6 @@ async function initialize() {
   }
   updateFilterOptions();
   renderTable();
-  if (database && analystInput.files.length && spxInput.files.length) analyzeFiles();
+  if (database && previewBRs.length && !spxInput.disabled && analystInput.files.length && spxInput.files.length) analyzeFiles();
 }
 initialize();
