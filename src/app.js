@@ -1,8 +1,10 @@
 import { parseCSV, previewTrackingNumbers, reconcile, serializeCSV } from "./core.js";
 import { loadHistory } from "./history.js";
-import { COLORS, saveColor, saveImport, tableData } from "./merchandise.js";
+import { COLORS, loadMerchandise, saveColor, saveImport, tableData } from "./merchandise.js";
 import { initializeStorage, updateStorage } from "./storage.js";
 import { displayValue, filterRecords, formatCurrency, getField, stationDays, summarize, trimBase, uniqueValues, visibleEntries } from "./analysis.js";
+import { mergeLocalRecords, readCloud, updateCloud } from "./cloud.js";
+import { createClient } from "../vendor/supabase.js";
 
 const $ = (selector) => document.querySelector(selector);
 const analystInput = $("#analyst-file");
@@ -28,6 +30,16 @@ const pageInfo = $("#page-info");
 const merchandiseDialog = $("#merchandise-dialog");
 const detailTitle = $("#detail-title");
 const detailFields = $("#detail-fields");
+const accountForm = $("#account-form");
+const accountEmail = $("#account-email");
+const accountPassword = $("#account-password");
+const accountActive = $("#account-active");
+const accountMessage = $("#account-message");
+const accountLogin = $("#account-login");
+const accountSignup = $("#account-signup");
+const accountRefresh = $("#account-refresh");
+const accountMigrate = $("#account-migrate");
+const accountSignout = $("#account-signout");
 const filterFields = ["city", "courier", "spxStatus", "currentStation", "damage", "color"];
 const filterControls = Object.fromEntries(filterFields.map((field) => [field, $(`#filter-${field}`)]));
 const minDaysFilter = $("#filter-minDays");
@@ -40,8 +52,192 @@ let records = [];
 let database;
 let currentPage = 0;
 let analysisVersion = 0;
+let analysisWaiting = false;
 let previewVersion = 0;
 let previewBRs = [];
+let cloudUser = null;
+let cloudReady = false;
+let storageEpoch = 0;
+let dataVersion = 0;
+let refreshSequence = 0;
+let writeQueue = Promise.resolve();
+let accountBusy = false;
+export const supabase = createClient(
+  "https://wzzgxbsccwcmaxglswqt.supabase.co",
+  "sb_publishable_6KtBsyNjR2h5DB5mP9GsXg_z16K3XOg",
+);
+
+function saveRecords(operation) {
+  const epoch = storageEpoch;
+  const user = cloudUser;
+  dataVersion += 1;
+  const write = writeQueue.then(async () => {
+    if (epoch !== storageEpoch) return null;
+    if (user) {
+      if (!cloudReady) throw new Error("O histórico da conta ainda não foi carregado.");
+      return updateCloud(supabase, user.id, operation);
+    }
+    return updateStorage(database, operation);
+  });
+  writeQueue = write.catch(() => {});
+  return write.then((result) => epoch === storageEpoch ? result : null);
+}
+
+function displayRecords(nextRecords, resetSelection = false) {
+  records = nextRecords;
+  if (resetSelection) {
+    selected.clear();
+    currentPage = 0;
+  } else {
+    const available = new Set(records.map((record) => record.trackingNumber));
+    for (const trackingNumber of selected) if (!available.has(trackingNumber)) selected.delete(trackingNumber);
+  }
+  updateFilterOptions();
+  renderTable();
+}
+
+async function refreshCloud() {
+  if (!cloudUser) return;
+  const user = cloudUser;
+  const epoch = storageEpoch;
+  const sequence = ++refreshSequence;
+  try {
+    await writeQueue;
+    if (epoch !== storageEpoch || sequence !== refreshSequence) return;
+    const version = dataVersion;
+    const nextRecords = await readCloud(supabase, user.id);
+    if (epoch !== storageEpoch || version !== dataVersion || sequence !== refreshSequence) return;
+    cloudReady = true;
+    displayRecords(nextRecords);
+    setMessage(accountMessage, `Conectado: ${user.email}. Histórico salvo na nuvem.`);
+    if (analysisWaiting && analystInput.files.length && spxInput.files.length && previewBRs.length && !spxInput.disabled) analyzeFiles();
+  } catch (error) {
+    if (epoch === storageEpoch && sequence === refreshSequence) setMessage(accountMessage, error.message, true);
+  }
+}
+
+async function activateCloud(user) {
+  if (cloudUser?.id === user.id) return;
+  storageEpoch += 1;
+  cloudUser = user;
+  cloudReady = false;
+  clearFiles();
+  displayRecords([], true);
+  setMessage(historyMessage, "");
+  accountForm.hidden = true;
+  accountActive.hidden = false;
+  accountPassword.value = "";
+  setMessage(accountMessage, "Carregando o histórico da conta...");
+  await refreshCloud();
+}
+
+async function activateLocal() {
+  const epoch = ++storageEpoch;
+  cloudUser = null;
+  cloudReady = false;
+  clearFiles();
+  accountActive.hidden = true;
+  accountForm.hidden = false;
+  accountPassword.value = "";
+  displayRecords([], true);
+  setMessage(historyMessage, "");
+  const localRecords = database ? await updateStorage(database, loadMerchandise) : [];
+  if (epoch !== storageEpoch) return;
+  displayRecords(localRecords);
+  setMessage(accountMessage, "Histórico local neste navegador.");
+}
+
+accountForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (accountBusy) return;
+  accountBusy = true;
+  accountLogin.disabled = true;
+  accountSignup.disabled = true;
+  setMessage(accountMessage, "Entrando...");
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: accountEmail.value.trim(), password: accountPassword.value,
+    });
+    if (error) throw error;
+    await activateCloud(data.user);
+  } catch (error) {
+    setMessage(accountMessage, `Não foi possível entrar: ${error.message}`, true);
+  } finally {
+    accountBusy = false;
+    accountLogin.disabled = false;
+    accountSignup.disabled = false;
+  }
+});
+
+accountSignup.addEventListener("click", async () => {
+  if (accountBusy) return;
+  if (!accountForm.reportValidity()) return;
+  accountBusy = true;
+  accountLogin.disabled = true;
+  accountSignup.disabled = true;
+  setMessage(accountMessage, "Criando conta...");
+  try {
+    const { data, error } = await supabase.auth.signUp({
+      email: accountEmail.value.trim(), password: accountPassword.value,
+      options: { emailRedirectTo: new URL(".", window.location.href).href },
+    });
+    if (error) throw error;
+    if (data.session) {
+      await activateCloud(data.user);
+    } else {
+      setMessage(accountMessage, "Confira seu e-mail para confirmar a conta. Depois, entre com sua senha.");
+    }
+  } catch (error) {
+    setMessage(accountMessage, `Não foi possível criar a conta: ${error.message}`, true);
+  } finally {
+    accountPassword.value = "";
+    accountBusy = false;
+    accountLogin.disabled = false;
+    accountSignup.disabled = false;
+  }
+});
+
+accountRefresh.addEventListener("click", refreshCloud);
+accountSignout.addEventListener("click", async () => {
+  try {
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) throw error;
+    if (cloudUser) await activateLocal();
+  } catch (error) {
+    setMessage(accountMessage, `Não foi possível sair: ${error.message}`, true);
+  }
+});
+accountMigrate.addEventListener("click", async () => {
+  if (!cloudUser || !database || !cloudReady) return;
+  if (!window.confirm("Copiar para sua conta as mercadorias deste navegador que ainda não existem na nuvem? Os dados locais não serão apagados.")) return;
+  const epoch = storageEpoch;
+  try {
+    const localRecords = await updateStorage(database, loadMerchandise);
+    if (epoch !== storageEpoch) return;
+    const result = await saveRecords((storage) => mergeLocalRecords(storage, localRecords));
+    if (!result) return;
+    displayRecords(result);
+    setMessage(accountMessage, "Histórico local copiado para a conta. Os registros já existentes na nuvem foram preservados.");
+  } catch (error) {
+    if (epoch === storageEpoch) setMessage(accountMessage, `Não foi possível copiar o histórico: ${error.message}`, true);
+  }
+});
+
+supabase.auth.onAuthStateChange((event, session) => {
+  if (event === "SIGNED_OUT" || event === "SIGNED_IN") {
+    setTimeout(() => {
+      if (event === "SIGNED_OUT" && cloudUser) {
+        activateLocal().catch((error) => setMessage(accountMessage, `Não foi possível carregar o histórico local: ${error.message}`, true));
+      } else if (event === "SIGNED_IN" && session?.user && cloudUser?.id !== session.user.id) {
+        activateCloud(session.user).catch((error) => setMessage(accountMessage, `Não foi possível carregar a conta: ${error.message}`, true));
+      }
+    }, 0);
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && cloudUser) refreshCloud();
+});
 
 function setAnalyzing(isAnalyzing) {
   analysisSpinner.hidden = !isAnalyzing;
@@ -301,11 +497,15 @@ function renderTable() {
     color.value = record.color;
     color.addEventListener("change", async () => {
       color.disabled = true;
+      const epoch = storageEpoch;
       try {
-        records = await updateStorage(database, (storage) => saveColor(storage, record.trackingNumber, color.value));
-        setMessage(historyMessage, "Cor salva neste navegador.");
+        const saved = await saveRecords((storage) => saveColor(storage, record.trackingNumber, color.value));
+        if (!saved) return;
+        records = saved;
+        setMessage(historyMessage, cloudUser ? "Cor salva na nuvem." : "Cor salva neste navegador.");
         renderTable();
       } catch (error) {
+        if (epoch !== storageEpoch) return;
         color.value = record.color;
         setMessage(historyMessage, `Não foi possível salvar a cor: ${error.message}`, true);
       } finally {
@@ -368,10 +568,12 @@ async function analyzeFiles() {
   const analystFile = analystInput.files[0];
   const spxFile = spxInput.files[0];
   if (!analystFile || !spxFile || !previewBRs.length || spxInput.disabled) return;
-  if (!database) {
+  if (cloudUser ? !cloudReady : !database) {
+    analysisWaiting = true;
     setMessage(message, "O histórico ainda não está disponível. Os arquivos serão cruzados assim que ele carregar.");
     return;
   }
+  analysisWaiting = false;
   setAnalyzing(true);
   setMessage(message, "Lendo e cruzando os arquivos...");
   try {
@@ -383,7 +585,7 @@ async function analyzeFiles() {
     const spx = parseCSV(spxText, "Exportação do SPX");
     const result = reconcile(preview, spx);
     const trackingIndex = 1 + preview.headers.findIndex((header) => header.toLocaleLowerCase("pt-BR") === "tn");
-    const saved = await updateStorage(database, (storage) => {
+    const saved = await saveRecords((storage) => {
       if (version !== analysisVersion) return null;
       return saveImport(storage, result, trackingIndex);
     });
@@ -392,7 +594,7 @@ async function analyzeFiles() {
     updateFilterOptions();
     currentPage = 0;
     renderTable();
-    setMessage(historyMessage, "Histórico atualizado e salvo neste navegador.");
+    setMessage(historyMessage, cloudUser ? "Histórico atualizado e salvo na nuvem." : "Histórico atualizado e salvo neste navegador.");
     setMessage(message, `${result.summary.matched} de ${result.summary.previewCount} BRs da Base encontradas no SPX.`);
   } catch (error) {
     if (version !== analysisVersion) return;
@@ -423,6 +625,7 @@ function downloadCSV() {
 
 function clearFiles() {
   analysisVersion += 1;
+  analysisWaiting = false;
   setAnalyzing(false);
   analystInput.value = "";
   spxInput.value = "";
@@ -511,6 +714,17 @@ async function initialize() {
   }
   updateFilterOptions();
   renderTable();
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    if (data.session?.user) await activateCloud(data.session.user);
+  } catch (error) {
+    setMessage(accountMessage, `Não foi possível verificar a sessão: ${error.message}`, true);
+  } finally {
+    analystInput.disabled = false;
+    accountLogin.disabled = false;
+    accountSignup.disabled = false;
+  }
   if (database && previewBRs.length && !spxInput.disabled && analystInput.files.length && spxInput.files.length) analyzeFiles();
 }
 initialize();

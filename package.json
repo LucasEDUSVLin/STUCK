@@ -4,9 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "build": "esbuild src/supabase-entry.js --bundle --format=esm --platform=browser --minify --legal-comments=linked --outfile=vendor/supabase.js"
   },
   "devDependencies": {
+    "esbuild": "^0.25.0",
     "fake-indexeddb": "^6.2.4"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1"
   }
 }

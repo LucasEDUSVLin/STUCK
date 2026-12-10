@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { IDBFactory } from "fake-indexeddb";
+import { fakeCloud } from "./support/fake-cloud.js";
 
 class Element {
   constructor() {
@@ -26,7 +27,7 @@ class Element {
   }
 
   dispatch(type) {
-    this.listeners[type]();
+    return this.listeners[type]({ preventDefault() {} });
   }
 
   append(...children) {
@@ -61,6 +62,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
   } });
   globalThis.document = {
     documentElement: { dataset: {} },
+    addEventListener() {},
     querySelector(selector) {
       if (!elements.has(selector)) {
         const element = new Element();
@@ -81,8 +83,9 @@ test("replacing files recalculates the result and ignores outdated reads", async
       setItem: (key, value) => saved.set(key, value),
     },
   };
+  let app;
   try {
-    await import("../src/app.js");
+    app = await import("../src/app.js");
     const element = (id) => elements.get(`#${id}`);
     const select = (id, file) => {
       element(id).files = [file];
@@ -212,7 +215,32 @@ test("replacing files recalculates the result and ignores outdated reads", async
     element("next-page").dispatch("click");
     assert.match(element("page-info").textContent, /Página 2 de 2/);
     assert.equal(element("table-body").children[0].children.length, 3);
+
+    const cloud = fakeCloud();
+    app.supabase.from = cloud.from;
+    app.supabase.auth.signInWithPassword = async ({ email }) => ({ data: { user: { id: email, email } }, error: null });
+    app.supabase.auth.signOut = async () => ({ error: null });
+    window.confirm = () => true;
+    element("account-email").value = "first@example.test";
+    await element("account-form").dispatch("submit");
+    assert.match(element("page-info").textContent, /0 mercadorias/);
+    assert.equal(cloud.rows.size, 0);
+    await element("account-migrate").dispatch("click");
+    assert.equal(cloud.rows.get("first@example.test").records.length, 103);
+    assert.match(element("page-info").textContent, /103 mercadorias/);
+    const checkbox = element("table-body").children[0].children[0].children[0].children[0];
+    checkbox.checked = true;
+    checkbox.dispatch("change");
+    await element("account-refresh").dispatch("click");
+    assert.match(element("selection-info").textContent, /1 selecionada/);
+    await element("account-signout").dispatch("click");
+    assert.match(element("page-info").textContent, /103 mercadorias/);
+    element("account-email").value = "second@example.test";
+    await element("account-form").dispatch("submit");
+    assert.match(element("page-info").textContent, /0 mercadorias/);
+    assert.equal(cloud.rows.has("second@example.test"), false);
   } finally {
+    if (app) await app.supabase.auth.dispose();
     delete globalThis.document;
     delete globalThis.window;
     if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);

@@ -18,6 +18,23 @@
     <main class="page">
       <div class="heading"><p class="eyebrow">PAINEL DE OPERAÇÕES</p><h2>Histórico de mercadorias</h2><p>Importe a Base e a exportação do SPX: o cruzamento é automático.</p></div>
 
+      <section class="panel account-panel" aria-labelledby="account-title">
+        <h2 id="account-title">Acesso em outros dispositivos</h2>
+        <p class="note">Entre com a mesma conta em cada dispositivo. Sem login, você está usando apenas o histórico deste navegador.</p>
+        <form id="account-form" class="account-form">
+          <label>E-mail<input id="account-email" class="filter-control" type="email" autocomplete="email" required></label>
+          <label>Senha<input id="account-password" class="filter-control" type="password" autocomplete="current-password" minlength="6" required></label>
+          <button id="account-login" class="button button-primary" type="submit" disabled>Entrar</button>
+          <button id="account-signup" class="button button-outline" type="button" disabled>Criar conta</button>
+        </form>
+        <div id="account-active" class="actions" hidden>
+          <button id="account-refresh" class="button button-outline" type="button">Atualizar histórico</button>
+          <button id="account-migrate" class="button button-outline" type="button">Copiar histórico deste navegador para a conta</button>
+          <button id="account-signout" class="button button-outline" type="button">Sair</button>
+        </div>
+        <p id="account-message" class="message" role="status" aria-live="polite">Histórico local neste navegador.</p>
+      </section>
+
       <details class="panel imports" id="imports" open>
         <summary>
           <span class="summary-title"><span class="section-icon" aria-hidden="true"><span class="i i-upload"></span></span><span><strong>Importar e atualizar arquivos</strong><small>Base + exportação do SPX</small></span></span>
@@ -25,7 +42,7 @@
         </summary>
         <div class="imports-content">
           <div class="file-grid">
-            <label class="file-card" for="analyst-file"><span class="file-step">1</span><span class="file-body"><span class="file-title">Base</span><span class="file-hint">CSV com a coluna TN. Usamos apenas BR, Cidade, Entregador, Valor e Avaria.</span><input id="analyst-file" type="file" accept=".csv,text/csv"></span></label>
+            <label class="file-card" for="analyst-file"><span class="file-step">1</span><span class="file-body"><span class="file-title">Base</span><span class="file-hint">CSV com a coluna TN. Usamos apenas BR, Cidade, Entregador, Valor e Avaria.</span><input id="analyst-file" type="file" accept=".csv,text/csv" disabled></span></label>
             <label class="file-card" for="spx-file"><span class="file-step">2</span><span class="file-body"><span class="file-title">Exportação do SPX</span><span id="spx-hint" class="file-hint">Selecione uma Base válida primeiro. O CSV do SPX deve conter SLS Tracking Number.</span><input id="spx-file" type="file" accept=".csv,text/csv" aria-describedby="spx-hint" disabled></span></label>
           </div>
           <div class="actions">
@@ -34,7 +51,7 @@
           </div>
           <p id="copy-brs-message" class="message" role="status" aria-live="polite">Selecione a Base para copiar as BRs, uma por linha.</p>
           <div class="analysis-status"><span id="analysis-spinner" class="spinner" aria-hidden="true" hidden></span><p id="message" class="message" role="status" aria-live="polite">Selecione a Base primeiro para liberar a importação do SPX.</p></div>
-          <p class="note">Seus arquivos são processados neste navegador e não são enviados a um servidor.</p>
+          <p class="note">Os arquivos são processados neste navegador. Ao entrar na conta, os dados das mercadorias são salvos no Supabase.</p>
         </div>
       </details>
 
@@ -69,7 +86,7 @@
           <button id="next-page" class="button button-outline" type="button">Próxima</button>
         </div>
         <p class="note table-note">Use <strong>Detalhes</strong> em cada BR para ver todos os campos usados. A BR permanece fixa ao rolar a tabela. A seleção é feita por página e vale apenas durante esta sessão. O CSV inclui todas as mercadorias, mesmo com filtro ativo.</p>
-        <p class="note">Histórico e cores ficam somente neste navegador e dispositivo. Limpar os dados do navegador ou usar navegação privada pode apagá-los. Nenhum backup automático é feito.</p>
+        <p class="note">Sem login, histórico e cores ficam somente neste navegador. Ao entrar, são exibidos os dados da conta; use a opção de copiar o histórico local para transferir os registros existentes.</p>
         <p id="legacy-notice" class="note" hidden>Os registros anteriores de tratamento continuam salvos neste navegador, mas não aparecem nesta tela. <button id="legacy-download" class="text-button" type="button">Baixar cópia dos registros anteriores</button></p>
       </section>
     </main>
