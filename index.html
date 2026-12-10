@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Cruze a prévia de mercadorias paradas com a exportação do SPX.">
+    <title>STUCK — Análise de mercadorias paradas</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./src/app.js"></script>
+  </head>
+  <body>
+    <main class="page">
+      <header class="hero">
+        <p class="eyebrow">XPT · OPERAÇÕES</p>
+        <h1>STUCK</h1>
+        <p class="intro">Cruze a prévia do analista com a exportação do SPX e acompanhe todas as mercadorias paradas, sem filtrar por Status.</p>
+      </header>
+
+      <section class="panel" aria-labelledby="files-title">
+        <div class="section-heading">
+          <div>
+            <p class="step">01 / ARQUIVOS</p>
+            <h2 id="files-title">Selecione os dois CSVs</h2>
+          </div>
+        </div>
+
+        <div class="file-grid">
+          <label class="file-card" for="analyst-file">
+            <span class="file-number">A</span>
+            <span class="file-title">Prévia do analista</span>
+            <span class="file-hint">O arquivo com a coluna TN</span>
+            <input id="analyst-file" type="file" accept=".csv,text/csv">
+          </label>
+          <label class="file-card" for="spx-file">
+            <span class="file-number">B</span>
+            <span class="file-title">Exportação do SPX</span>
+            <span class="file-hint">O arquivo com SLS Tracking Number</span>
+            <input id="spx-file" type="file" accept=".csv,text/csv">
+          </label>
+        </div>
+
+        <div class="actions">
+          <button id="analyze-button" class="button button-primary" type="button" disabled>Cruzar mercadorias</button>
+          <button id="clear-button" class="button button-secondary" type="button">Limpar</button>
+        </div>
+        <p id="message" class="message" role="status" aria-live="polite">Escolha os dois arquivos para começar.</p>
+        <p class="privacy-note">Os arquivos são processados somente neste navegador. Nenhum dado é enviado a um servidor.</p>
+      </section>
+
+      <section id="results" class="results" aria-labelledby="results-title" hidden>
+        <div class="section-heading results-heading">
+          <div>
+            <p class="step">02 / RESULTADO</p>
+            <h2 id="results-title">Conciliação das mercadorias</h2>
+          </div>
+          <button id="download-button" class="button button-primary" type="button">Baixar CSV consolidado</button>
+        </div>
+
+        <div id="summary" class="summary" aria-live="polite"></div>
+        <label class="search-label" for="search">Filtrar a tabela</label>
+        <input id="search" class="search" type="search" placeholder="Buscar por BR, cidade, Status...">
+        <div class="table-wrap">
+          <table>
+            <thead id="table-head"></thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+        <p class="table-note">A tabela e o CSV mantêm todos os Status. As colunas do arquivo SPX aparecem com o prefixo “SPX:”.</p>
+      </section>
+    </main>
+  </body>
+</html>

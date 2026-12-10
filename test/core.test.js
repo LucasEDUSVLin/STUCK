@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseCSV, reconcile, serializeCSV } from "../src/core.js";
+
+test("parses quoted CSV fields, escaped quotes, and embedded newlines", () => {
+  const parsed = parseCSV('TN,Observação\r\nBR1,"Caixa ""frágil"", revisar\ncom cuidado"\r\n', "teste");
+  assert.equal(parsed.rows[0].TN, "BR1");
+  assert.equal(parsed.rows[0].Observação, 'Caixa "frágil", revisar\ncom cuidado');
+});
+
+test("detects semicolon-delimited CSV", () => {
+  const parsed = parseCSV("TN;Dias parados\r\nBR1;12\r\n", "teste");
+  assert.deepEqual(parsed.headers, ["TN", "Dias parados"]);
+  assert.equal(parsed.rows[0]["Dias parados"], "12");
+});
+
+test("joins by tracking number without filtering Status", () => {
+  const preview = parseCSV(
+    "TN,Status,Dias parados\r\nBR1,Delivering,3\r\nBR2,Lost,16\r\n",
+    "prévia"
+  );
+  const spx = parseCSV(
+    "SLS Tracking Number,Status,Current Station\r\nBR1,Delivered,Hub A\r\nBR3,OnHold,Hub B\r\n",
+    "SPX"
+  );
+  const result = reconcile(preview, spx);
+
+  assert.deepEqual(result.summary, {
+    previewCount: 2,
+    spxCount: 2,
+    matched: 1,
+    missing: 1,
+    spxOnly: 1,
+  });
+  assert.equal(result.rows[0][0], "Encontrada no SPX");
+  assert.equal(result.rows[0][2], "Delivering");
+  assert.equal(result.rows[0][5], "Delivered");
+  assert.equal(result.rows[1][0], "Não encontrada no SPX");
+  assert.equal(result.rows[1][5], "");
+});
+
+test("reports duplicate tracking numbers instead of making an ambiguous match", () => {
+  const preview = parseCSV("TN\r\nBR1\r\nBR1\r\n", "prévia");
+  const spx = parseCSV("SLS Tracking Number\r\nBR1\r\n", "SPX");
+  assert.throws(() => reconcile(preview, spx), /TN "BR1" aparece mais de uma vez/);
+});
+
+test("quotes values when exporting the consolidated CSV", () => {
+  assert.equal(serializeCSV(["TN", "Nota"], [["BR1", 'com vírgula, e "aspas"']]), 'TN,Nota\r\nBR1,"com vírgula, e ""aspas"""');
+});
