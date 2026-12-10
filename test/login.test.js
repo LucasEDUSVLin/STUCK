@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+class Element {
+  constructor() {
+    this.value = "";
+    this.textContent = "";
+    this.disabled = false;
+    this.listeners = {};
+    this.attributes = {};
+    this.classList = { toggle() {} };
+  }
+  addEventListener(type, handler) { this.listeners[type] = handler; }
+  dispatch(type) { return this.listeners[type]({ preventDefault() {} }); }
+  setAttribute(name, value) { this.attributes[name] = value; }
+}
+
+test("signup and login remain usable while initial session lookup is pending", async () => {
+  const elements = new Map();
+  globalThis.document = {
+    documentElement: { dataset: {} },
+    querySelector(selector) {
+      if (!elements.has(selector)) elements.set(selector, new Element());
+      return elements.get(selector);
+    },
+  };
+  const local = new Map();
+  const session = new Map();
+  let destination;
+  globalThis.window = {
+    localStorage: { getItem: (key) => local.get(key) ?? null, setItem: (key, value) => local.set(key, value) },
+    sessionStorage: { setItem: (key, value) => session.set(key, value), removeItem: (key) => session.delete(key) },
+    location: { href: "https://example.test/STUCK/login.html", replace: (value) => { destination = value; } },
+  };
+  let client;
+  try {
+    client = await import("../src/client.js");
+    client.supabase.auth.getSession = () => new Promise(() => {});
+    let signupCredentials;
+    let failure = true;
+    client.supabase.auth.signUp = async (value) => {
+      signupCredentials = value;
+      if (failure) return { data: null, error: new Error("Conexão indisponível") };
+      return { data: { session: null }, error: null };
+    };
+    client.supabase.auth.signInWithPassword = async () => ({
+      data: { session: { user: { id: "1" } } }, error: null,
+    });
+    await import("../src/login.js");
+    const element = (id) => elements.get(`#${id}`);
+    element("show-signup").dispatch("click");
+    assert.equal(element("show-signup").attributes["aria-pressed"], "true");
+    assert.equal(element("login-submit").textContent, "Criar conta");
+    assert.equal(element("login-submit").disabled, false);
+    element("login-email").value = "test@example.test";
+    element("login-password").value = "123456";
+    await element("login-form").dispatch("submit");
+    assert.match(element("login-message").textContent, /Conexão indisponível/);
+    assert.equal(element("login-submit").disabled, false);
+    failure = false;
+    await element("login-form").dispatch("submit");
+    assert.equal(signupCredentials.email, "test@example.test");
+    assert.equal(signupCredentials.options.emailRedirectTo, "https://example.test/STUCK/");
+    assert.match(element("login-message").textContent, /confirma(r|r a) conta|confirmar a conta/i);
+    assert.equal(element("login-submit").disabled, false);
+    assert.equal(element("show-login").attributes["aria-pressed"], "true");
+    element("login-password").value = "123456";
+    await element("login-form").dispatch("submit");
+    assert.equal(destination, "./");
+    assert.equal(session.has(client.LOCAL_MODE_KEY), false);
+    element("continue-local").dispatch("click");
+    assert.equal(session.get(client.LOCAL_MODE_KEY), "1");
+  } finally {
+    if (client) await client.supabase.auth.dispose();
+    delete globalThis.window;
+    delete globalThis.document;
+  }
+});

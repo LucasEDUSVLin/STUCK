@@ -4,7 +4,9 @@ import { COLORS, loadMerchandise, saveColor, saveImport, tableData } from "./mer
 import { initializeStorage, updateStorage } from "./storage.js";
 import { displayValue, filterRecords, formatCurrency, getField, stationDays, summarize, trimBase, uniqueValues, visibleEntries } from "./analysis.js";
 import { mergeLocalRecords, readCloud, updateCloud } from "./cloud.js";
-import { createClient } from "../vendor/supabase.js";
+import { supabase, LOCAL_MODE_KEY } from "./client.js";
+
+export { supabase } from "./client.js";
 
 const $ = (selector) => document.querySelector(selector);
 const analystInput = $("#analyst-file");
@@ -30,13 +32,9 @@ const pageInfo = $("#page-info");
 const merchandiseDialog = $("#merchandise-dialog");
 const detailTitle = $("#detail-title");
 const detailFields = $("#detail-fields");
-const accountForm = $("#account-form");
-const accountEmail = $("#account-email");
-const accountPassword = $("#account-password");
 const accountActive = $("#account-active");
+const accountLocal = $("#account-local");
 const accountMessage = $("#account-message");
-const accountLogin = $("#account-login");
-const accountSignup = $("#account-signup");
 const accountRefresh = $("#account-refresh");
 const accountMigrate = $("#account-migrate");
 const accountSignout = $("#account-signout");
@@ -61,11 +59,6 @@ let storageEpoch = 0;
 let dataVersion = 0;
 let refreshSequence = 0;
 let writeQueue = Promise.resolve();
-let accountBusy = false;
-export const supabase = createClient(
-  "https://wzzgxbsccwcmaxglswqt.supabase.co",
-  "sb_publishable_6KtBsyNjR2h5DB5mP9GsXg_z16K3XOg",
-);
 
 function saveRecords(operation) {
   const epoch = storageEpoch;
@@ -124,9 +117,8 @@ async function activateCloud(user) {
   clearFiles();
   displayRecords([], true);
   setMessage(historyMessage, "");
-  accountForm.hidden = true;
+  accountLocal.hidden = true;
   accountActive.hidden = false;
-  accountPassword.value = "";
   setMessage(accountMessage, "Carregando o histórico da conta...");
   await refreshCloud();
 }
@@ -137,8 +129,7 @@ async function activateLocal() {
   cloudReady = false;
   clearFiles();
   accountActive.hidden = true;
-  accountForm.hidden = false;
-  accountPassword.value = "";
+  accountLocal.hidden = false;
   displayRecords([], true);
   setMessage(historyMessage, "");
   const localRecords = database ? await updateStorage(database, loadMerchandise) : [];
@@ -147,62 +138,13 @@ async function activateLocal() {
   setMessage(accountMessage, "Histórico local neste navegador.");
 }
 
-accountForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (accountBusy) return;
-  accountBusy = true;
-  accountLogin.disabled = true;
-  accountSignup.disabled = true;
-  setMessage(accountMessage, "Entrando...");
-  try {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: accountEmail.value.trim(), password: accountPassword.value,
-    });
-    if (error) throw error;
-    await activateCloud(data.user);
-  } catch (error) {
-    setMessage(accountMessage, `Não foi possível entrar: ${error.message}`, true);
-  } finally {
-    accountBusy = false;
-    accountLogin.disabled = false;
-    accountSignup.disabled = false;
-  }
-});
-
-accountSignup.addEventListener("click", async () => {
-  if (accountBusy) return;
-  if (!accountForm.reportValidity()) return;
-  accountBusy = true;
-  accountLogin.disabled = true;
-  accountSignup.disabled = true;
-  setMessage(accountMessage, "Criando conta...");
-  try {
-    const { data, error } = await supabase.auth.signUp({
-      email: accountEmail.value.trim(), password: accountPassword.value,
-      options: { emailRedirectTo: new URL(".", window.location.href).href },
-    });
-    if (error) throw error;
-    if (data.session) {
-      await activateCloud(data.user);
-    } else {
-      setMessage(accountMessage, "Confira seu e-mail para confirmar a conta. Depois, entre com sua senha.");
-    }
-  } catch (error) {
-    setMessage(accountMessage, `Não foi possível criar a conta: ${error.message}`, true);
-  } finally {
-    accountPassword.value = "";
-    accountBusy = false;
-    accountLogin.disabled = false;
-    accountSignup.disabled = false;
-  }
-});
-
 accountRefresh.addEventListener("click", refreshCloud);
 accountSignout.addEventListener("click", async () => {
   try {
     const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) throw error;
-    if (cloudUser) await activateLocal();
+    window.sessionStorage.removeItem(LOCAL_MODE_KEY);
+    window.location.replace("./login.html");
   } catch (error) {
     setMessage(accountMessage, `Não foi possível sair: ${error.message}`, true);
   }
@@ -227,8 +169,15 @@ supabase.auth.onAuthStateChange((event, session) => {
   if (event === "SIGNED_OUT" || event === "SIGNED_IN") {
     setTimeout(() => {
       if (event === "SIGNED_OUT" && cloudUser) {
-        activateLocal().catch((error) => setMessage(accountMessage, `Não foi possível carregar o histórico local: ${error.message}`, true));
-      } else if (event === "SIGNED_IN" && session?.user && cloudUser?.id !== session.user.id) {
+        storageEpoch += 1;
+        cloudUser = null;
+        displayRecords([], true);
+        $("#dashboard").hidden = true;
+        $("#dashboard-header").hidden = true;
+        $("#startup-message").hidden = false;
+        window.location.replace("./login.html");
+      } else if (event === "SIGNED_IN" && session?.user && cloudUser?.id !== session.user.id &&
+          window.sessionStorage.getItem(LOCAL_MODE_KEY) !== "1") {
         activateCloud(session.user).catch((error) => setMessage(accountMessage, `Não foi possível carregar a conta: ${error.message}`, true));
       }
     }, 0);
@@ -698,32 +647,56 @@ $("#legacy-download").addEventListener("click", () => {
 });
 
 async function initialize() {
+  let storedTheme;
   try {
-    const storedTheme = window.localStorage.getItem("stuck-theme");
-    applyTheme(storedTheme === "dark" ? "dark" : "light");
-    const initialized = await initializeStorage(window.indexedDB, window.localStorage);
-    database = initialized.db;
-    records = initialized.records;
-    try {
-      $("#legacy-notice").hidden = loadHistory(window.localStorage).length === 0;
-    } catch (error) {
-      setMessage(historyMessage, `Não foi possível ler os registros antigos de tratamento: ${error.message}`, true);
-    }
+    storedTheme = window.localStorage.getItem("stuck-theme");
   } catch (error) {
-    setMessage(historyMessage, `Não foi possível carregar o histórico: ${error.message}`, true);
+    setMessage(historyMessage, `Não foi possível ler o tema salvo: ${error.message}`, true);
   }
+  applyTheme(storedTheme === "dark" ? "dark" : "light");
   updateFilterOptions();
   renderTable();
+  const localReady = (async () => {
+    try {
+      const initialized = await initializeStorage(window.indexedDB, window.localStorage);
+      database = initialized.db;
+      accountMigrate.disabled = false;
+      try {
+        $("#legacy-notice").hidden = loadHistory(window.localStorage).length === 0;
+      } catch (error) {
+        setMessage(historyMessage, `Não foi possível ler os registros antigos de tratamento: ${error.message}`, true);
+      }
+      return initialized.records;
+    } catch (error) {
+      setMessage(historyMessage, `Não foi possível carregar o histórico local: ${error.message}`, true);
+      return null;
+    }
+  })();
   try {
     const { data, error } = await supabase.auth.getSession();
     if (error) throw error;
-    if (data.session?.user) await activateCloud(data.session.user);
+    if (window.sessionStorage.getItem(LOCAL_MODE_KEY) === "1") {
+      $("#dashboard").hidden = false;
+      $("#dashboard-header").hidden = false;
+      $("#startup-message").hidden = true;
+      const epoch = storageEpoch;
+      const localRecords = await localReady;
+      if (epoch !== storageEpoch) return;
+      if (localRecords) displayRecords(localRecords);
+      accountLocal.hidden = false;
+      setMessage(accountMessage, "Histórico local neste navegador.");
+      analystInput.disabled = !database;
+    } else if (data.session?.user) {
+      $("#dashboard").hidden = false;
+      $("#dashboard-header").hidden = false;
+      $("#startup-message").hidden = true;
+      await activateCloud(data.session.user);
+      analystInput.disabled = false;
+    } else {
+      window.location.replace("./login.html");
+    }
   } catch (error) {
-    setMessage(accountMessage, `Não foi possível verificar a sessão: ${error.message}`, true);
-  } finally {
-    analystInput.disabled = false;
-    accountLogin.disabled = false;
-    accountSignup.disabled = false;
+    $("#startup-status").textContent = `Não foi possível verificar a sessão: ${error.message}`;
   }
   if (database && previewBRs.length && !spxInput.disabled && analystInput.files.length && spxInput.files.length) analyzeFiles();
 }

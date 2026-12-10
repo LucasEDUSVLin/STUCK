@@ -7,29 +7,24 @@
     <title>STUCK — Mercadorias paradas</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <meta name="theme-color" content="#ee4d2d">
-    <link rel="stylesheet" href="./styles.css">
-    <script type="module" src="./src/app.js"></script>
+    <link rel="stylesheet" href="./styles.css?v=2">
+    <script type="module" src="./src/app.js?v=2"></script>
   </head>
   <body>
-    <header class="topbar">
+    <header id="dashboard-header" class="topbar" hidden>
       <div class="brand"><span class="brand-icon" aria-hidden="true"><span class="i i-package"></span></span><div><h1>STUCK</h1><p>GESTÃO DE MERCADORIAS</p></div></div>
       <button id="theme-button" class="button button-light" type="button" aria-label="Ativar tema escuro"><span class="i i-moon" aria-hidden="true"></span><span class="label">Modo escuro</span></button>
     </header>
-    <main class="page">
+    <p id="startup-message" class="startup-message" role="status"><span id="startup-status">Abrindo o STUCK...</span> <a href="./login.html">Ir para o login</a></p>
+    <main id="dashboard" class="page" hidden>
       <div class="heading"><p class="eyebrow">PAINEL DE OPERAÇÕES</p><h2>Histórico de mercadorias</h2><p>Importe a Base e a exportação do SPX: o cruzamento é automático.</p></div>
 
       <section class="panel account-panel" aria-labelledby="account-title">
-        <h2 id="account-title">Acesso em outros dispositivos</h2>
-        <p class="note">Entre com a mesma conta em cada dispositivo. Sem login, você está usando apenas o histórico deste navegador.</p>
-        <form id="account-form" class="account-form">
-          <label>E-mail<input id="account-email" class="filter-control" type="email" autocomplete="email" required></label>
-          <label>Senha<input id="account-password" class="filter-control" type="password" autocomplete="current-password" minlength="6" required></label>
-          <button id="account-login" class="button button-primary" type="submit" disabled>Entrar</button>
-          <button id="account-signup" class="button button-outline" type="button" disabled>Criar conta</button>
-        </form>
+        <h2 id="account-title">Sua conta</h2>
+        <div id="account-local" class="actions" hidden><a class="button button-outline" href="./login.html">Entrar ou criar conta</a></div>
         <div id="account-active" class="actions" hidden>
           <button id="account-refresh" class="button button-outline" type="button">Atualizar histórico</button>
-          <button id="account-migrate" class="button button-outline" type="button">Copiar histórico deste navegador para a conta</button>
+          <button id="account-migrate" class="button button-outline" type="button" disabled>Copiar histórico deste navegador para a conta</button>
           <button id="account-signout" class="button button-outline" type="button">Sair</button>
         </div>
         <p id="account-message" class="message" role="status" aria-live="polite">Histórico local neste navegador.</p>

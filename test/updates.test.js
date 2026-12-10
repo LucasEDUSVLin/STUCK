@@ -66,8 +66,8 @@ test("replacing files recalculates the result and ignores outdated reads", async
     querySelector(selector) {
       if (!elements.has(selector)) {
         const element = new Element();
-        if (selector === "#spx-file") element.disabled = true;
-        if (selector === "#analysis-spinner") element.hidden = true;
+        if (selector === "#spx-file" || selector === "#analyst-file") element.disabled = true;
+        if (["#analysis-spinner", "#dashboard", "#dashboard-header", "#account-active", "#account-local"].includes(selector)) element.hidden = true;
         elements.set(selector, element);
       }
       return elements.get(selector);
@@ -76,15 +76,25 @@ test("replacing files recalculates the result and ignores outdated reads", async
     createDocumentFragment: () => new Element(),
   };
   const saved = new Map();
+  const sessionValues = new Map([["stuck-local-mode", "1"]]);
   globalThis.window = {
     indexedDB: new IDBFactory(),
+    sessionStorage: {
+      getItem: (key) => sessionValues.get(key) ?? null,
+      removeItem: (key) => sessionValues.delete(key),
+    },
+    location: { replace() {} },
     localStorage: {
       getItem: (key) => saved.get(key) ?? null,
       setItem: (key, value) => saved.set(key, value),
     },
   };
   let app;
+  let authListener;
   try {
+    const { supabase } = await import("../src/client.js");
+    supabase.auth.getSession = async () => ({ data: { session: null }, error: null });
+    supabase.auth.onAuthStateChange = (listener) => { authListener = listener; };
     app = await import("../src/app.js");
     const element = (id) => elements.get(`#${id}`);
     const select = (id, file) => {
@@ -104,6 +114,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     );
     const trackingNumber = (index = 0) => element("table-body").children[0]?.children[index]?.children[1]?.children[0]?.textContent;
 
+    await waitFor(() => !element("analyst-file").disabled);
     assert.equal(element("spx-file").disabled, true);
     select("analyst-file", file("TN,Status\nBR1,OnHold\nBR2,Lost\n"));
     await waitFor(() => !element("copy-brs-button").disabled);
@@ -218,11 +229,11 @@ test("replacing files recalculates the result and ignores outdated reads", async
 
     const cloud = fakeCloud();
     app.supabase.from = cloud.from;
-    app.supabase.auth.signInWithPassword = async ({ email }) => ({ data: { user: { id: email, email } }, error: null });
-    app.supabase.auth.signOut = async () => ({ error: null });
+    app.supabase.auth.signOut = async () => { authListener("SIGNED_OUT", null); return { error: null }; };
     window.confirm = () => true;
-    element("account-email").value = "first@example.test";
-    await element("account-form").dispatch("submit");
+    sessionValues.delete("stuck-local-mode");
+    authListener("SIGNED_IN", { user: { id: "first@example.test", email: "first@example.test" } });
+    await waitFor(() => !element("account-active").hidden && element("account-message").textContent.includes("Conectado:"));
     assert.match(element("page-info").textContent, /0 mercadorias/);
     assert.equal(cloud.rows.size, 0);
     await element("account-migrate").dispatch("click");
@@ -233,12 +244,13 @@ test("replacing files recalculates the result and ignores outdated reads", async
     checkbox.dispatch("change");
     await element("account-refresh").dispatch("click");
     assert.match(element("selection-info").textContent, /1 selecionada/);
-    await element("account-signout").dispatch("click");
-    assert.match(element("page-info").textContent, /103 mercadorias/);
-    element("account-email").value = "second@example.test";
-    await element("account-form").dispatch("submit");
+    authListener("SIGNED_IN", { user: { id: "second@example.test", email: "second@example.test" } });
+    await waitFor(() => element("account-message").textContent.includes("second@example.test"));
     assert.match(element("page-info").textContent, /0 mercadorias/);
     assert.equal(cloud.rows.has("second@example.test"), false);
+    await element("account-signout").dispatch("click");
+    await waitFor(() => element("dashboard").hidden);
+    assert.match(element("page-info").textContent, /0 mercadorias/);
   } finally {
     if (app) await app.supabase.auth.dispose();
     delete globalThis.document;
