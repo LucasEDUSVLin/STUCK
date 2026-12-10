@@ -20,6 +20,9 @@ const themeButton = $("#theme-button");
 const previousPage = $("#previous-page");
 const nextPage = $("#next-page");
 const pageInfo = $("#page-info");
+const merchandiseDialog = $("#merchandise-dialog");
+const detailTitle = $("#detail-title");
+const detailFields = $("#detail-fields");
 const selected = new Set();
 const PAGE_SIZE = 100;
 let records = [];
@@ -28,6 +31,22 @@ let currentPage = 0;
 let analysisStarted = false;
 let analysisVersion = 0;
 let latestSummary;
+
+function showDetails(record) {
+  detailTitle.textContent = `Mercadoria ${record.trackingNumber}`;
+  const fragment = document.createDocumentFragment();
+  record.headers.forEach((header, index) => {
+    const item = document.createElement("div");
+    const label = document.createElement("dt");
+    const value = document.createElement("dd");
+    label.textContent = header;
+    value.textContent = record.values[index].trim() ? record.values[index] : "Não informado";
+    item.append(label, value);
+    fragment.append(item);
+  });
+  detailFields.replaceChildren(fragment);
+  merchandiseDialog.showModal();
+}
 
 function setMessage(element, text, isError = false) {
   element.textContent = text;
@@ -118,7 +137,16 @@ function renderTable() {
 
     const trackingCell = document.createElement("td");
     trackingCell.className = "sticky-br";
-    trackingCell.textContent = record.trackingNumber;
+    const trackingLabel = document.createElement("span");
+    trackingLabel.className = "tracking-label";
+    trackingLabel.textContent = record.trackingNumber;
+    const detailButton = document.createElement("button");
+    detailButton.type = "button";
+    detailButton.className = "detail-button";
+    detailButton.setAttribute("aria-label", `Ver todos os detalhes de ${record.trackingNumber}`);
+    detailButton.textContent = "ⓘ Detalhes";
+    detailButton.addEventListener("click", () => showDetails(record));
+    trackingCell.append(trackingLabel, detailButton);
     row.append(trackingCell);
     const colorCell = document.createElement("td");
     const color = document.createElement("select");

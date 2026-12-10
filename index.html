@@ -17,14 +17,14 @@
       <div class="heading"><div><p class="eyebrow">PAINEL DE OPERAÇÕES</p><h2>Histórico de mercadorias</h2><p>Acompanhe suas BRs, atualize as informações e organize suas marcações.</p></div></div>
 
       <details class="panel imports" id="imports" open>
-        <summary><span><span class="section-icon" aria-hidden="true">↑</span><strong>Importar e atualizar arquivos</strong><small>Prévia do analista + exportação SPX</small></span><span class="disclosure" aria-hidden="true">⌄</span></summary>
+        <summary><span><span class="section-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg></span><strong>Importar e atualizar arquivos</strong><small>Prévia do analista + exportação SPX</small></span><span class="disclosure" aria-hidden="true">⌄</span></summary>
         <div class="imports-content">
           <div class="file-grid">
             <label class="file-card" for="analyst-file"><span class="file-title">01 &nbsp; Prévia do analista</span><span class="file-hint">CSV com a coluna TN</span><input id="analyst-file" type="file" accept=".csv,text/csv"></label>
             <label class="file-card" for="spx-file"><span class="file-title">02 &nbsp; Exportação do SPX</span><span class="file-hint">CSV com SLS Tracking Number</span><input id="spx-file" type="file" accept=".csv,text/csv"></label>
           </div>
           <p class="note">Depois do primeiro cruzamento, substitua um CSV para atualizar automaticamente usando o outro arquivo selecionado.</p>
-          <div class="actions"><button id="analyze-button" class="button button-primary" type="button" disabled>Cruzar mercadorias</button><button id="clear-button" class="button button-outline" type="button">Limpar arquivos</button></div>
+          <div class="actions"><button id="analyze-button" class="button button-primary" type="button" disabled><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h13m-4-4 4 4-4 4M20 17H7m4-4-4 4 4 4"/></svg> Cruzar mercadorias</button><button id="clear-button" class="button button-outline" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7"/></svg> Limpar arquivos</button></div>
           <p id="message" class="message" role="status" aria-live="polite">Escolha os dois arquivos para começar.</p>
           <p class="note">Seus arquivos são processados neste navegador e não são enviados a um servidor.</p>
         </div>
@@ -33,7 +33,7 @@
       <section id="results" class="panel results" aria-labelledby="results-title">
         <div class="section-heading">
           <div><p class="eyebrow">SUAS MERCADORIAS</p><h2 id="results-title">Histórico de mercadorias</h2><p class="note">Dados mais recentes por BR, inclusive mercadorias que não aparecem mais na prévia.</p></div>
-          <button id="download-button" class="button button-primary" type="button" disabled>↓ &nbsp; Baixar histórico CSV</button>
+          <button id="download-button" class="button button-primary" type="button" disabled><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12m-5-5 5 5 5-5M4 19v1h16v-1"/></svg> Baixar histórico CSV</button>
         </div>
         <div id="summary" class="summary" aria-live="polite"></div>
         <div class="toolbar">
@@ -47,10 +47,18 @@
           <span id="page-info" aria-live="polite"></span>
           <button id="next-page" class="button button-outline" type="button">Próxima</button>
         </div>
-        <p class="note table-note">A BR permanece fixa ao rolar a tabela. A seleção é feita por página e vale apenas durante esta sessão. O CSV inclui todas as mercadorias, mesmo com filtro ativo.</p>
+        <p class="note table-note">Use <strong>Detalhes</strong> em cada BR para ver todos os campos importados. A BR permanece fixa ao rolar a tabela. A seleção é feita por página e vale apenas durante esta sessão. O CSV inclui todas as mercadorias, mesmo com filtro ativo.</p>
         <p class="note">Histórico e cores ficam somente neste navegador e dispositivo. Limpar os dados do navegador ou usar navegação privada pode apagá-los. Nenhum backup automático é feito.</p>
         <p id="legacy-notice" class="note" hidden>Os registros anteriores de tratamento continuam salvos neste navegador, mas não aparecem nesta tela. <button id="legacy-download" class="text-button" type="button">Baixar cópia dos registros anteriores</button></p>
       </section>
     </main>
+    <dialog id="merchandise-dialog" class="merchandise-dialog" aria-labelledby="detail-title">
+      <div class="detail-heading">
+        <div><p class="eyebrow">INFORMAÇÕES DA MERCADORIA</p><h2 id="detail-title"></h2></div>
+        <form method="dialog"><button class="button button-outline" type="submit" aria-label="Fechar detalhes">✕ Fechar</button></form>
+      </div>
+      <p class="note">Dados da última importação disponível para esta BR. Campos vazios são exibidos como “Não informado”.</p>
+      <dl id="detail-fields" class="detail-fields"></dl>
+    </dialog>
   </body>
 </html>

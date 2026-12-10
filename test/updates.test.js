@@ -34,6 +34,8 @@ class Element {
   setAttribute() {}
 
   scrollIntoView() {}
+
+  showModal() { this.open = true; }
 }
 
 test("replacing files recalculates the result and ignores outdated reads", async () => {
@@ -78,6 +80,13 @@ test("replacing files recalculates the result and ignores outdated reads", async
     element("analyze-button").dispatch("click");
     await waitFor(() => rowValues()?.[4] === "Delivering");
     assert.deepEqual(rowValues(), ["Encontrada no SPX", "BR1", "OnHold", "BR1", "Delivering"]);
+    element("table-body").children[0].children[0].children[1].children[1].dispatch("click");
+    assert.equal(element("merchandise-dialog").open, true);
+    assert.equal(element("detail-title").textContent, "Mercadoria BR1");
+    assert.deepEqual(
+      element("detail-fields").children[0].children.map((item) => item.children.map((child) => child.textContent)),
+      [["Resultado da conciliação", "Encontrada no SPX"], ["TN", "BR1"], ["Status", "OnHold"], ["SPX: SLS Tracking Number", "BR1"], ["SPX: Status", "Delivering"]]
+    );
 
     select("spx-file", file("SLS Tracking Number,Status\nBR1,Delivered\n"));
     await waitFor(() => rowValues()?.[4] === "Delivered");
@@ -86,6 +95,8 @@ test("replacing files recalculates the result and ignores outdated reads", async
     select("analyst-file", file("TN,Status\nBR2,Lost\n"));
     await waitFor(() => rowValues(1)?.[1] === "BR2");
     assert.deepEqual(rowValues(1), ["Não encontrada no SPX", "BR2", "Lost", "", ""]);
+    element("table-body").children[0].children[1].children[1].children[1].dispatch("click");
+    assert.equal(element("detail-fields").children[0].children[4].children[1].textContent, "Não informado");
 
     select("spx-file", file("wrong,Status\nBR2,Delivered\n"));
     await waitFor(() => element("message").textContent.includes("SLS Tracking Number"));

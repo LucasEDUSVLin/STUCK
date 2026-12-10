@@ -68,6 +68,8 @@ button, select, summary { cursor: pointer; }
 .file-card input { width: 100%; color: var(--muted); font-size: .8rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .button { min-height: 36px; padding: 8px 13px; border: 1px solid transparent; border-radius: 6px; font-size: .8rem; font-weight: 700; }
+.button .icon { vertical-align: middle; margin-right: 4px; }
+.icon { width: 18px; height: 18px; flex: none; }
 .button:disabled { opacity: .5; cursor: not-allowed; }
 .button-primary { background: var(--orange); color: #fff; }
 .button-primary:not(:disabled):hover { background: var(--orange-hover); }
@@ -100,6 +102,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .sticky-select, .sticky-br { position: sticky; background: inherit; }
 .sticky-select { left: 0; min-width: 40px; width: 40px; z-index: 2; }
 .sticky-br { left: 40px; min-width: 155px; width: 155px; z-index: 2; }
+.tracking-label { display: block; font-weight: 700; }
+.detail-button { padding: 2px 0; border: 0; background: transparent; color: inherit; text-decoration: underline; font-size: .72rem; }
 th.sticky-select, th.sticky-br { z-index: 3; background: #f3492c; }
 tbody tr[data-color="orange"] { background: #fff0e2; color: #392316; }
 tbody tr[data-color="yellow"] { background: #fff7cc; color: #392f10; }
@@ -112,6 +116,14 @@ tbody tr[data-color="red"] { background: #ffe4e1; color: #441c1a; }
 .empty { padding: 28px; text-align: center; color: var(--muted); }
 .table-note { margin-top: 12px; }
 .text-button { padding: 0; border: 0; background: none; color: var(--orange); text-decoration: underline; }
+.merchandise-dialog { width: min(950px, calc(100% - 24px)); max-height: 85vh; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); }
+.merchandise-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.detail-heading h2 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.detail-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 10px; margin: 18px 0 0; }
+.detail-fields > div { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--subtle); }
+.detail-fields dt { color: var(--muted); font-size: .75rem; }
+.detail-fields dd { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
 [hidden] { display: none !important; }
 @media (max-width: 700px) {
   .topbar { margin: 10px 10px 0; padding: 12px; }
