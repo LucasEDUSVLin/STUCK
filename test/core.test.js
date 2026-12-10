@@ -2,6 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseCSV, reconcile, serializeCSV } from "../src/core.js";
 
+test("rejects malformed quotes instead of silently changing field values", () => {
+  for (const text of ['TN,Nota\nBR1,ab"cd"ef\n', 'TN,Nota\nBR1,"ok"suffix\n', 'TN,Nota\nBR1,"ok""\n']) {
+    assert.throws(() => parseCSV(text, "teste"), /aspas/);
+  }
+  assert.equal(parseCSV('TN,Nota\nBR1,"ab""cd"\n', "teste").rows[0].Nota, 'ab"cd');
+});
+
 test("parses quoted CSV fields, escaped quotes, and embedded newlines", () => {
   const parsed = parseCSV('TN,Observação\r\nBR1,"Caixa ""frágil"", revisar\ncom cuidado"\r\n', "teste");
   assert.equal(parsed.rows[0].TN, "BR1");

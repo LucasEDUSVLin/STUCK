@@ -42,7 +42,12 @@
         </div>
         <p id="history-message" class="message" role="status" aria-live="polite"></p>
         <div class="table-wrap"><table><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>
-        <p class="note table-note">Selecione as linhas para acompanhar sua lista e escolha uma cor individualmente. A seleção vale apenas durante esta sessão. O CSV inclui todas as mercadorias, mesmo com filtro ativo.</p>
+        <div class="pagination" aria-label="Paginação do histórico">
+          <button id="previous-page" class="button button-outline" type="button">Anterior</button>
+          <span id="page-info" aria-live="polite"></span>
+          <button id="next-page" class="button button-outline" type="button">Próxima</button>
+        </div>
+        <p class="note table-note">A BR permanece fixa ao rolar a tabela. A seleção é feita por página e vale apenas durante esta sessão. O CSV inclui todas as mercadorias, mesmo com filtro ativo.</p>
         <p class="note">Histórico e cores ficam somente neste navegador e dispositivo. Limpar os dados do navegador ou usar navegação privada pode apagá-los. Nenhum backup automático é feito.</p>
         <p id="legacy-notice" class="note" hidden>Os registros anteriores de tratamento continuam salvos neste navegador, mas não aparecem nesta tela. <button id="legacy-download" class="text-button" type="button">Baixar cópia dos registros anteriores</button></p>
       </section>

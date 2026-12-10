@@ -35,6 +35,8 @@ function parseRecords(text, delimiter) {
   let record = [];
   let field = "";
   let inQuotes = false;
+  let afterQuote = false;
+  let atFieldStart = true;
 
   for (let index = 0; index < text.length; index += 1) {
     const character = text[index];
@@ -43,22 +45,36 @@ function parseRecords(text, delimiter) {
       if (inQuotes && text[index + 1] === '"') {
         field += '"';
         index += 1;
+      } else if (inQuotes) {
+        inQuotes = false;
+        afterQuote = true;
+      } else if (atFieldStart && !afterQuote) {
+        inQuotes = true;
+        atFieldStart = false;
       } else {
-        inQuotes = !inQuotes;
+        throw new Error(`O CSV contém aspas inesperadas no registro ${records.length + 1}.`);
       }
     } else if (!inQuotes && character === delimiter) {
       record.push(field);
       field = "";
+      atFieldStart = true;
+      afterQuote = false;
     } else if (!inQuotes && (character === "\n" || character === "\r")) {
       record.push(field);
       records.push(record);
       record = [];
       field = "";
+      atFieldStart = true;
+      afterQuote = false;
       if (character === "\r" && text[index + 1] === "\n") {
         index += 1;
       }
     } else {
+      if (afterQuote) {
+        throw new Error(`O CSV contém caracteres após aspas no registro ${records.length + 1}.`);
+      }
       field += character;
+      atFieldStart = false;
     }
   }
 

@@ -11,12 +11,14 @@ Ferramenta para cruzar a prévia de mercadorias paradas do analista com a export
 
 O histórico mantém os dados da última importação de cada BR, inclusive mercadorias que não aparecem mais na prévia. Cada nova importação substitui os dados daquela BR, sem manter versões anteriores. Se a atualização falhar, a tabela continua mostrando a última versão salva. O horário exibido indica quando os dados daquela BR foram importados; as contagens da última importação são zeradas ao recarregar a página.
 
-O histórico e as cores ficam apenas neste navegador e dispositivo, sem backup automático. Limpar os dados do navegador ou usar navegação privada pode apagá-los; trocar de navegador ou dispositivo não os transfere. **Limpar arquivos** não apaga o histórico. Arquivos CSV não são guardados nem enviados a um servidor, mas os campos importados são armazenados no navegador; evite compartilhar o dispositivo ou incluir dados sensíveis desnecessários.
+O histórico e as cores ficam apenas neste navegador e dispositivo, sem backup automático. O IndexedDB permite armazenar mais dados que o armazenamento anterior, mas continua sujeito ao espaço e às regras do navegador; se faltar espaço, a operação falha e o histórico anterior é preservado. Na primeira abertura, os dados anteriores são copiados para o IndexedDB sem apagar a cópia original. Limpar os dados do navegador ou usar navegação privada pode apagá-los; trocar de navegador ou dispositivo não os transfere. **Limpar arquivos** não apaga o histórico. Arquivos CSV não são guardados nem enviados a um servidor, mas os campos importados são armazenados no navegador; evite compartilhar o dispositivo ou incluir dados sensíveis desnecessários.
+
+A tabela mantém a BR fixa durante a rolagem horizontal e apresenta até 100 mercadorias por página. A caixa no cabeçalho seleciona as mercadorias visíveis naquela página. A busca considera todo o histórico.
 
 Os registros de tratamento da versão anterior permanecem no navegador. Os códigos BR são trazidos para o histórico, mas os dados que não eram armazenados anteriormente só aparecem após nova importação. O aviso na tela permite baixar os registros anteriores em JSON; o tratamento anterior não é exibido ou alterado pela nova interface.
 
-O cruzamento usa o código TN/BR, removendo espaços externos e ignorando diferenças entre maiúsculas e minúsculas. Todos os Status são mantidos. As colunas do SPX recebem o prefixo `SPX:`. Cabeçalhos duplicados, códigos vazios ou repetidos e registros com quantidade incorreta de campos são informados como erros.
+O cruzamento usa o código TN/BR, removendo espaços externos e ignorando diferenças entre maiúsculas e minúsculas. Todos os Status são mantidos. As colunas do SPX recebem o prefixo `SPX:`. Cabeçalhos duplicados, códigos vazios ou repetidos, aspas malformadas e registros com quantidade incorreta de campos são informados como erros.
 
 ## Testes
 
-Requer Node.js 18 ou superior. Execute `npm test`.
+Requer Node.js 18 ou superior. Execute `npm install` e `npm test`.

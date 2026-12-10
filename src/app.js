@@ -1,6 +1,7 @@
 import { parseCSV, reconcile, serializeCSV } from "./core.js";
 import { loadHistory } from "./history.js";
-import { COLORS, includeLegacy, loadMerchandise, saveColor, saveImport, tableData } from "./merchandise.js";
+import { COLORS, saveColor, saveImport, tableData } from "./merchandise.js";
+import { initializeStorage, updateStorage } from "./storage.js";
 
 const $ = (selector) => document.querySelector(selector);
 const analystInput = $("#analyst-file");
@@ -16,8 +17,14 @@ const tableBody = $("#table-body");
 const searchInput = $("#search");
 const selectionInfo = $("#selection-info");
 const themeButton = $("#theme-button");
+const previousPage = $("#previous-page");
+const nextPage = $("#next-page");
+const pageInfo = $("#page-info");
 const selected = new Set();
+const PAGE_SIZE = 100;
 let records = [];
+let database;
+let currentPage = 0;
 let analysisStarted = false;
 let analysisVersion = 0;
 let latestSummary;
@@ -28,7 +35,7 @@ function setMessage(element, text, isError = false) {
 }
 
 function updateAnalyzeButton() {
-  analyzeButton.disabled = !analystInput.files.length || !spxInput.files.length;
+  analyzeButton.disabled = !database || !analystInput.files.length || !spxInput.files.length;
 }
 
 function card(label, value) {
@@ -55,16 +62,20 @@ function renderSummary() {
 
 function renderTable() {
   const query = searchInput.value.trim().toLocaleLowerCase("pt-BR");
-  const visible = records.filter((record) =>
+  const filtered = records.filter((record) =>
     record.trackingNumber.toLocaleLowerCase("pt-BR").includes(query) ||
     record.values.some((value) => value.toLocaleLowerCase("pt-BR").includes(query))
   );
-  const { headers, rows } = tableData(visible.length ? visible : records);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  currentPage = Math.min(currentPage, pageCount - 1);
+  const visible = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
+  const { headers, rows } = tableData(visible.length ? visible : records.slice(0, 1));
   const headerRow = document.createElement("tr");
   const selectCell = document.createElement("th");
+  selectCell.className = "sticky-select";
   const selectAll = document.createElement("input");
   selectAll.type = "checkbox";
-  selectAll.setAttribute("aria-label", "Selecionar todas as mercadorias visíveis");
+  selectAll.setAttribute("aria-label", "Selecionar todas as mercadorias desta página");
   selectAll.disabled = visible.length === 0;
   const selectedVisible = visible.filter((record) => selected.has(record.trackingNumber)).length;
   selectAll.checked = visible.length > 0 && selectedVisible === visible.length;
@@ -78,8 +89,9 @@ function renderTable() {
   });
   selectCell.append(selectAll);
   headerRow.append(selectCell);
-  for (const name of ["Cor", "Atualizada em", ...headers]) {
+  for (const name of ["BR", "Cor", "Atualizada em", ...headers]) {
     const cell = document.createElement("th");
+    if (name === "BR") cell.className = "sticky-br";
     cell.scope = "col";
     cell.textContent = name;
     headerRow.append(cell);
@@ -91,6 +103,7 @@ function renderTable() {
     const row = document.createElement("tr");
     row.dataset.color = record.color;
     const checkboxCell = document.createElement("td");
+    checkboxCell.className = "sticky-select";
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     checkbox.checked = selected.has(record.trackingNumber);
@@ -103,6 +116,10 @@ function renderTable() {
     checkboxCell.append(checkbox);
     row.append(checkboxCell);
 
+    const trackingCell = document.createElement("td");
+    trackingCell.className = "sticky-br";
+    trackingCell.textContent = record.trackingNumber;
+    row.append(trackingCell);
     const colorCell = document.createElement("td");
     const color = document.createElement("select");
     color.className = "color-select";
@@ -114,15 +131,18 @@ function renderTable() {
       color.append(option);
     }
     color.value = record.color;
-    color.addEventListener("change", () => {
+    color.addEventListener("change", async () => {
+      color.disabled = true;
       try {
-        records = saveColor(window.localStorage, record.trackingNumber, color.value);
+        records = await updateStorage(database, (storage) => saveColor(storage, record.trackingNumber, color.value));
         setMessage(historyMessage, "Cor salva neste navegador.");
         renderSummary();
         renderTable();
       } catch (error) {
         color.value = record.color;
         setMessage(historyMessage, `Não foi possível salvar a cor: ${error.message}`, true);
+      } finally {
+        color.disabled = false;
       }
     });
     colorCell.append(color);
@@ -138,7 +158,7 @@ function renderTable() {
   if (!visible.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = headers.length + 3;
+    cell.colSpan = headers.length + 4;
     cell.className = "empty";
     cell.textContent = records.length ? "Nenhuma mercadoria corresponde à busca." : "Nenhuma mercadoria no histórico. Importe os arquivos para começar.";
     row.append(cell);
@@ -146,6 +166,9 @@ function renderTable() {
   }
   tableBody.replaceChildren(fragment);
   selectionInfo.textContent = `${selected.size} selecionada${selected.size === 1 ? "" : "s"}`;
+  pageInfo.textContent = `Página ${currentPage + 1} de ${pageCount} · ${filtered.length} mercadorias`;
+  previousPage.disabled = currentPage === 0;
+  nextPage.disabled = currentPage >= pageCount - 1;
   downloadButton.disabled = records.length === 0;
 }
 
@@ -164,7 +187,12 @@ async function analyzeFiles() {
     const spx = parseCSV(spxText, "Exportação do SPX");
     const result = reconcile(preview, spx);
     const trackingIndex = 1 + preview.headers.findIndex((header) => header.toLocaleLowerCase("pt-BR") === "tn");
-    records = saveImport(window.localStorage, result, trackingIndex);
+    const saved = await updateStorage(database, (storage) => {
+      if (version !== analysisVersion) return null;
+      return saveImport(storage, result, trackingIndex);
+    });
+    if (version !== analysisVersion || !saved) return;
+    records = saved;
     latestSummary = result.summary;
     renderSummary();
     renderTable();
@@ -237,7 +265,9 @@ spxInput.addEventListener("change", handleFileChange);
 analyzeButton.addEventListener("click", analyzeFiles);
 clearButton.addEventListener("click", clearFiles);
 downloadButton.addEventListener("click", downloadCSV);
-searchInput.addEventListener("input", renderTable);
+searchInput.addEventListener("input", () => { currentPage = 0; renderTable(); });
+previousPage.addEventListener("click", () => { currentPage -= 1; renderTable(); });
+nextPage.addEventListener("click", () => { currentPage += 1; renderTable(); });
 $("#legacy-download").addEventListener("click", () => {
   try {
     const legacy = window.localStorage.getItem("stuck-treatment-history-v1");
@@ -248,17 +278,23 @@ $("#legacy-download").addEventListener("click", () => {
   }
 });
 
-try {
-  const storedTheme = window.localStorage.getItem("stuck-theme");
-  applyTheme(storedTheme === "dark" ? "dark" : "light");
-  records = loadMerchandise(window.localStorage);
-  const legacy = loadHistory(window.localStorage);
-  if (legacy.length) {
-    $("#legacy-notice").hidden = false;
-    records = includeLegacy(window.localStorage, legacy);
+async function initialize() {
+  try {
+    const storedTheme = window.localStorage.getItem("stuck-theme");
+    applyTheme(storedTheme === "dark" ? "dark" : "light");
+    const initialized = await initializeStorage(window.indexedDB, window.localStorage);
+    database = initialized.db;
+    records = initialized.records;
+    try {
+      $("#legacy-notice").hidden = loadHistory(window.localStorage).length === 0;
+    } catch (error) {
+      setMessage(historyMessage, `Não foi possível ler os registros antigos de tratamento: ${error.message}`, true);
+    }
+  } catch (error) {
+    setMessage(historyMessage, `Não foi possível carregar o histórico: ${error.message}`, true);
   }
-} catch (error) {
-  setMessage(historyMessage, `Não foi possível carregar o histórico: ${error.message}`, true);
+  updateAnalyzeButton();
+  renderSummary();
+  renderTable();
 }
-renderSummary();
-renderTable();
+initialize();

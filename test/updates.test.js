@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { IDBFactory } from "fake-indexeddb";
 
 class Element {
   constructor() {
@@ -48,6 +49,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
   };
   const saved = new Map();
   globalThis.window = {
+    indexedDB: new IDBFactory(),
     localStorage: {
       getItem: (key) => saved.get(key) ?? null,
       setItem: (key, value) => saved.set(key, value),
@@ -61,46 +63,63 @@ test("replacing files recalculates the result and ignores outdated reads", async
       element(id).dispatch("change");
     };
     const file = (text) => ({ text: async () => text });
-    const settle = () => new Promise((resolve) => setImmediate(resolve));
-    const rowValues = (index = 0) => element("table-body").children[0].children[index].children.slice(3).map((cell) => cell.textContent);
+    const waitFor = async (predicate) => {
+      for (let i = 0; i < 200; i += 1) {
+        if (predicate()) return;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      assert.fail("Timed out waiting for the update");
+    };
+    const rowValues = (index = 0) => element("table-body").children[0]?.children[index]?.children.slice(4).map((cell) => cell.textContent);
 
     select("analyst-file", file("TN,Status\nBR1,OnHold\n"));
     select("spx-file", file("SLS Tracking Number,Status\nBR1,Delivering\n"));
+    await waitFor(() => !element("analyze-button").disabled);
     element("analyze-button").dispatch("click");
-    await settle();
+    await waitFor(() => rowValues()?.[4] === "Delivering");
     assert.deepEqual(rowValues(), ["Encontrada no SPX", "BR1", "OnHold", "BR1", "Delivering"]);
 
     select("spx-file", file("SLS Tracking Number,Status\nBR1,Delivered\n"));
-    await settle();
+    await waitFor(() => rowValues()?.[4] === "Delivered");
     assert.deepEqual(rowValues(), ["Encontrada no SPX", "BR1", "OnHold", "BR1", "Delivered"]);
 
     select("analyst-file", file("TN,Status\nBR2,Lost\n"));
-    await settle();
+    await waitFor(() => rowValues(1)?.[1] === "BR2");
     assert.deepEqual(rowValues(1), ["Não encontrada no SPX", "BR2", "Lost", "", ""]);
 
     select("spx-file", file("wrong,Status\nBR2,Delivered\n"));
-    await settle();
+    await waitFor(() => element("message").textContent.includes("SLS Tracking Number"));
     assert.match(element("message").textContent, /SLS Tracking Number/);
     assert.deepEqual(rowValues(1), ["Não encontrada no SPX", "BR2", "Lost", "", ""]);
     select("spx-file", file("SLS Tracking Number,Status\nBR2,Delivered\n"));
-    await settle();
+    await waitFor(() => rowValues(1)?.[4] === "Delivered");
     assert.deepEqual(rowValues(1), ["Encontrada no SPX", "BR2", "Lost", "BR2", "Delivered"]);
 
     let finishOldRead;
     select("spx-file", { text: () => new Promise((resolve) => { finishOldRead = resolve; }) });
     select("spx-file", file("SLS Tracking Number,Status\nBR2,Newest\n"));
-    await settle();
+    await waitFor(() => rowValues(1)?.[4] === "Newest");
     finishOldRead("SLS Tracking Number,Status\nBR2,Outdated\n");
-    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(rowValues(1)[4], "Newest");
 
     let finishClearedRead;
     select("spx-file", { text: () => new Promise((resolve) => { finishClearedRead = resolve; }) });
     element("clear-button").dispatch("click");
     finishClearedRead("SLS Tracking Number,Status\nBR2,Outdated\n");
-    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(rowValues(1)[4], "Newest");
     assert.equal(element("message").textContent, "Arquivos removidos. O histórico permanece salvo.");
+
+    const trackingNumbers = Array.from({ length: 101 }, (_, index) => `BR${index + 100}`);
+    select("analyst-file", file(`TN,Status\n${trackingNumbers.map((tn) => `${tn},OnHold`).join("\n")}\n`));
+    select("spx-file", file(`SLS Tracking Number,Status\n${trackingNumbers.map((tn) => `${tn},Delivered`).join("\n")}\n`));
+    element("analyze-button").dispatch("click");
+    await waitFor(() => element("page-info").textContent.includes("103 mercadorias"));
+    assert.equal(element("table-body").children[0].children.length, 100);
+    element("next-page").dispatch("click");
+    assert.match(element("page-info").textContent, /Página 2 de 2/);
+    assert.equal(element("table-body").children[0].children.length, 3);
   } finally {
     delete globalThis.document;
     delete globalThis.window;
