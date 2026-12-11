@@ -79,3 +79,22 @@ test("does not calculate days from invalid or future SPX timestamps", () => {
   }
   assert.equal(stationDays(withDate("10-12-2026 11:00"), now), 0);
 });
+
+test("keeps fields and sorting correct across different column orders and missing values", () => {
+  const first = {
+    trackingNumber: "BR1", color: "", updatedAt: "2026-01-01T00:00:00Z",
+    headers: ["Cidade", "Valor", "SPX: Current Station Received Time", "Entregador", "Entegador"],
+    values: ["Cidade A", "30,00", "01-12-2026 10:00", "Primeiro", "Segundo"],
+  };
+  const second = {
+    trackingNumber: "BR2", color: "", updatedAt: "2026-01-02T00:00:00Z",
+    headers: ["Valor", "Cidade", "SPX: Current Station Received Time"],
+    values: ["100,00", "Cidade B", "08-12-2026 10:00"],
+  };
+  const missing = { ...second, trackingNumber: "BR3", values: ["", "Cidade B", "inválida"] };
+  assert.equal(getField(first, "courier"), "Primeiro");
+  assert.equal(getField(second, "city"), "Cidade B");
+  assert.deepEqual(filterRecords([missing, second, first], { sort: "days", now }).map((r) => r.trackingNumber), ["BR1", "BR2", "BR3"]);
+  assert.deepEqual(filterRecords([missing, second, first], { sort: "value", now }).map((r) => r.trackingNumber), ["BR2", "BR1", "BR3"]);
+  assert.deepEqual(filterRecords([missing, second, first], { city: "Cidade B", query: "br2", now }).map((r) => r.trackingNumber), ["BR2"]);
+});

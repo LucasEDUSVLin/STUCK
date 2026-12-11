@@ -23,6 +23,15 @@ const FIELD_HEADERS = {
 };
 
 const BASE_HEADERS = ["tn", "cidade", "entregador", "entegador", "valor", "avaria"];
+const headerIndexes = new WeakMap();
+const headerSchemas = new Map();
+const fieldsByHeader = new Map();
+for (const [field, headers] of Object.entries(FIELD_HEADERS)) {
+  for (const header of headers) {
+    if (!fieldsByHeader.has(header)) fieldsByHeader.set(header, []);
+    fieldsByHeader.get(header).push(field);
+  }
+}
 
 export function isBaseHeader(header) {
   return BASE_HEADERS.includes(key(header));
@@ -62,8 +71,23 @@ export function stationDays(record, now = new Date()) {
 }
 
 function columnIndex(record, field) {
-  const candidates = FIELD_HEADERS[field] || [];
-  return record.headers.findIndex((header) => candidates.includes(key(header)));
+  let indexes = headerIndexes.get(record.headers);
+  if (!indexes) {
+    const schema = JSON.stringify(record.headers);
+    indexes = headerSchemas.get(schema);
+    if (!indexes) {
+      indexes = new Map();
+      record.headers.forEach((header, index) => {
+        for (const name of fieldsByHeader.get(key(header)) ?? []) {
+          if (!indexes.has(name)) indexes.set(name, index);
+        }
+      });
+      if (headerSchemas.size >= 100) headerSchemas.clear();
+      headerSchemas.set(schema, indexes);
+    }
+    headerIndexes.set(record.headers, indexes);
+  }
+  return indexes.get(field) ?? -1;
 }
 
 export function getField(record, field) {
@@ -103,9 +127,12 @@ export function formatCurrency(value) {
 }
 
 export function filterRecords(records, filters) {
+  const query = filters.query?.trim().toLocaleLowerCase("pt-BR");
   const filtered = records.filter((record) => {
-    const searchable = [record.trackingNumber, ...visibleEntries(record).map(([, value]) => value)].join(" ").toLocaleLowerCase("pt-BR");
-    if (filters.query && !searchable.includes(filters.query.trim().toLocaleLowerCase("pt-BR"))) return false;
+    if (query) {
+      const searchable = [record.trackingNumber, ...visibleEntries(record).map(([, value]) => value)].join(" ").toLocaleLowerCase("pt-BR");
+      if (!searchable.includes(query)) return false;
+    }
     for (const field of ["city", "courier", "spxStatus", "currentStation", "damage"]) {
       if (filters[field] === "__missing__") {
         if (displayValue(getField(record, field)) !== "Não informado") return false;
@@ -113,19 +140,28 @@ export function filterRecords(records, filters) {
     }
     if (filters.color && record.color !== filters.color) return false;
     if (filters.selectedOnly && !filters.selected?.has(record.trackingNumber)) return false;
-    const days = stationDays(record, filters.now);
-    if (filters.minDays != null && filters.minDays !== "" && (days === null || days < Number(filters.minDays))) return false;
-    if (filters.maxDays != null && filters.maxDays !== "" && (days === null || days > Number(filters.maxDays))) return false;
+    if ((filters.minDays != null && filters.minDays !== "") || (filters.maxDays != null && filters.maxDays !== "")) {
+      const days = stationDays(record, filters.now);
+      if (filters.minDays != null && filters.minDays !== "" && (days === null || days < Number(filters.minDays))) return false;
+      if (filters.maxDays != null && filters.maxDays !== "" && (days === null || days > Number(filters.maxDays))) return false;
+    }
     return true;
   });
 
+  if (!filters.sort || filters.sort === "days" || filters.sort === "value") {
+    const scores = new Map(filtered.map((record) => [
+      record,
+      (filters.sort === "value" ? numericValue(getField(record, "value")) : stationDays(record, filters.now)) ?? -Infinity,
+    ]));
+    return filtered.sort((a, b) => scores.get(b) - scores.get(a) || 0);
+  }
   const sorters = {
-    days: (a, b) => (stationDays(b, filters.now) ?? -Infinity) - (stationDays(a, filters.now) ?? -Infinity) || 0,
-    value: (a, b) => (numericValue(getField(b, "value")) ?? -Infinity) - (numericValue(getField(a, "value")) ?? -Infinity) || 0,
     updated: (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
     tracking: (a, b) => a.trackingNumber.localeCompare(b.trackingNumber, "pt-BR"),
   };
-  return filtered.sort(sorters[filters.sort] || sorters.days);
+  if (sorters[filters.sort]) return filtered.sort(sorters[filters.sort]);
+  const days = new Map(filtered.map((record) => [record, stationDays(record, filters.now) ?? -Infinity]));
+  return filtered.sort((a, b) => days.get(b) - days.get(a) || 0);
 }
 
 export function summarize(records, now = new Date()) {

@@ -2,7 +2,7 @@ import { parseCSV, previewTrackingNumbers, reconcile } from "./core.js";
 import { loadHistory } from "./history.js";
 import { COLORS, loadMerchandise, saveColor, saveImport } from "./merchandise.js";
 import { initializeStorage, updateStorage } from "./storage.js";
-import { displayValue, filterRecords, formatCurrency, getField, stationDays, summarize, trimBase, uniqueValues, visibleEntries } from "./analysis.js?v=3";
+import { displayValue, filterRecords, formatCurrency, getField, stationDays, summarize, trimBase, uniqueValues, visibleEntries } from "./analysis.js?v=4";
 import { readCloud, updateCloud } from "./cloud.js";
 import { supabase, LOCAL_MODE_KEY } from "./client.js";
 import { avatarFallback, readAvatar, saveAvatar } from "./avatar.js";
