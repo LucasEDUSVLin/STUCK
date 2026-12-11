@@ -5,6 +5,7 @@ import { initializeStorage, updateStorage } from "./storage.js";
 import { displayValue, filterRecords, formatCurrency, getField, stationDays, summarize, trimBase, uniqueValues, visibleEntries } from "./analysis.js?v=3";
 import { readCloud, updateCloud } from "./cloud.js";
 import { supabase, LOCAL_MODE_KEY } from "./client.js";
+import { avatarFallback, readAvatar, saveAvatar } from "./avatar.js";
 
 export { supabase } from "./client.js";
 
@@ -40,6 +41,10 @@ const accountName = $("#account-name");
 const accountNameInput = $("#account-name-input");
 const accountNameSave = $("#account-name-save");
 const profileMessage = $("#profile-message");
+const avatarFile = $("#avatar-file");
+const avatarImage = $("#avatar-image");
+const avatarInitial = $("#avatar-initial");
+const avatarMessage = $("#avatar-message");
 const notification = $("#notification");
 const notificationMessage = $("#notification-message");
 const notificationIcon = $("#notification > .i");
@@ -68,6 +73,9 @@ let writeQueue = Promise.resolve();
 let pendingWrites = 0;
 const failedWrites = new Set();
 let cloudReadError = "";
+let avatarURL = null;
+let avatarSequence = 0;
+let avatarBusy = false;
 
 function dismissNotification() {
   clearTimeout(notificationTimer);
@@ -87,7 +95,7 @@ function notify(text, isError = false) {
 $("#notification-dismiss").addEventListener("click", dismissNotification);
 
 function renderSyncStatus() {
-  accountSignout.disabled = pendingWrites > 0 || !analysisSpinner.hidden;
+  accountSignout.disabled = pendingWrites > 0 || !analysisSpinner.hidden || avatarBusy;
   let text;
   let error = false;
   if (pendingWrites) {
@@ -124,7 +132,71 @@ function setAccountUser(user) {
   accountName.textContent = name || user.email || "Conta";
   accountNameInput.value = name;
   $("#account-email").textContent = user.email || "";
+  const fallback = avatarFallback(user);
+  avatarInitial.textContent = fallback.initial;
+  $("#account-avatar").style.backgroundColor = fallback.color;
 }
+
+function showAvatar(blob) {
+  const previous = avatarURL;
+  avatarURL = blob ? URL.createObjectURL(blob) : null;
+  avatarImage.hidden = !avatarURL;
+  avatarInitial.hidden = !!avatarURL;
+  if (avatarURL) avatarImage.src = avatarURL;
+  else avatarImage.removeAttribute("src");
+  if (previous) URL.revokeObjectURL(previous);
+}
+
+async function refreshAvatar() {
+  if (!cloudUser || avatarBusy) return;
+  const user = cloudUser;
+  const epoch = storageEpoch;
+  const sequence = ++avatarSequence;
+  try {
+    const blob = await readAvatar(supabase, user.id);
+    if (epoch !== storageEpoch || sequence !== avatarSequence) return;
+    showAvatar(blob);
+    setMessage(avatarMessage, "");
+  } catch (error) {
+    if (epoch === storageEpoch && sequence === avatarSequence) setMessage(avatarMessage, error.message, true);
+  }
+}
+
+avatarImage.addEventListener("error", () => {
+  showAvatar(null);
+  setMessage(avatarMessage, "Não foi possível exibir a foto salva. Tente enviar outra imagem.", true);
+});
+
+avatarFile.addEventListener("change", async () => {
+  const file = avatarFile.files[0];
+  if (!file || !cloudUser || avatarBusy) return;
+  const user = cloudUser;
+  const epoch = storageEpoch;
+  ++avatarSequence;
+  avatarBusy = true;
+  avatarFile.disabled = true;
+  renderSyncStatus();
+  setMessage(avatarMessage, "Salvando foto...");
+  try {
+    await saveAvatar(supabase, user.id, file);
+    if (epoch !== storageEpoch) return;
+    showAvatar(file);
+    setMessage(avatarMessage, "Foto salva na conta.");
+    notify("Foto de perfil atualizada.");
+  } catch (error) {
+    if (epoch === storageEpoch) {
+      setMessage(avatarMessage, error.message, true);
+      notify(error.message, true);
+    }
+  } finally {
+    if (epoch === storageEpoch) {
+      avatarBusy = false;
+      avatarFile.disabled = false;
+      avatarFile.value = "";
+      renderSyncStatus();
+    }
+  }
+});
 
 function saveRecords(operation, key) {
   const epoch = storageEpoch;
@@ -200,6 +272,12 @@ async function activateCloud(user) {
   if (cloudUser?.id === user.id) return;
   dismissNotification();
   storageEpoch += 1;
+  avatarSequence += 1;
+  avatarBusy = false;
+  avatarFile.disabled = false;
+  avatarFile.value = "";
+  showAvatar(null);
+  setMessage(avatarMessage, "");
   pendingWrites = 0;
   failedWrites.clear();
   cloudReadError = "";
@@ -213,12 +291,18 @@ async function activateCloud(user) {
   accountActive.open = false;
   setMessage(profileMessage, "");
   renderSyncStatus();
+  refreshAvatar();
   await refreshCloud();
 }
 
 async function activateLocal() {
   dismissNotification();
   const epoch = ++storageEpoch;
+  avatarSequence += 1;
+  avatarBusy = false;
+  avatarFile.disabled = false;
+  avatarFile.value = "";
+  showAvatar(null);
   pendingWrites = 0;
   failedWrites.clear();
   cloudReadError = "";
@@ -276,6 +360,8 @@ supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT" && cloudUser) {
         dismissNotification();
         storageEpoch += 1;
+        avatarSequence += 1;
+        showAvatar(null);
         cloudUser = null;
         displayRecords([], true);
         $("#dashboard").hidden = true;
@@ -296,10 +382,16 @@ supabase.auth.onAuthStateChange((event, session) => {
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && cloudUser) refreshCloud();
+  if (document.visibilityState === "visible" && cloudUser) {
+    refreshCloud();
+    refreshAvatar();
+  }
 });
 window.setInterval(() => {
-  if (document.visibilityState === "visible" && cloudUser) refreshCloud();
+  if (document.visibilityState === "visible" && cloudUser) {
+    refreshCloud();
+    refreshAvatar();
+  }
 }, 60 * 60 * 1000);
 
 function setAnalyzing(isAnalyzing) {

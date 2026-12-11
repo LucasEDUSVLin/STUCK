@@ -13,6 +13,7 @@ class Element {
     this.disabled = false;
     this.textContent = "";
     this.dataset = {};
+    this.style = {};
     this.classList = { toggle() {} };
   }
 
@@ -43,6 +44,7 @@ class Element {
   }
 
   setAttribute() {}
+  removeAttribute() {}
 
   scrollIntoView() {}
 
@@ -52,6 +54,8 @@ class Element {
 test("replacing files recalculates the result and ignores outdated reads", async () => {
   const elements = new Map();
   const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const originalCreateImageBitmap = globalThis.createImageBitmap;
+  globalThis.createImageBitmap = async () => ({ close() {} });
   let copied = "";
   let clipboardError = false;
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: {
@@ -243,6 +247,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
 
     const cloud = fakeCloud();
     app.supabase.from = cloud.from;
+    app.supabase.storage = cloud.storage;
     app.supabase.auth.signOut = async () => { authListener("SIGNED_OUT", null); return { error: null }; };
     sessionValues.delete("stuck-local-mode");
     authListener("SIGNED_IN", { user: { id: "first@example.test", email: "first@example.test" } });
@@ -262,6 +267,26 @@ test("replacing files recalculates the result and ignores outdated reads", async
     await element("account-name-form").dispatch("submit");
     assert.equal(element("account-name").textContent, "Pessoa Teste");
     assert.equal(element("profile-message").textContent, "Nome salvo.");
+    assert.equal(element("avatar-initial").textContent, "P");
+    assert.match(element("account-avatar").style.backgroundColor, /^#/);
+    const photo = (text) => new Blob([text], { type: "image/png" });
+    element("avatar-file").files = [photo("first")];
+    await element("avatar-file").dispatch("change");
+    assert.equal(element("avatar-image").hidden, false);
+    assert.equal(element("avatar-initial").hidden, true);
+    assert.equal(await cloud.photos.get("first@example.test/avatar").text(), "first");
+    const firstURL = element("avatar-image").src;
+    cloud.failPhotoWrite = true;
+    element("avatar-file").files = [photo("second")];
+    await element("avatar-file").dispatch("change");
+    assert.match(element("avatar-message").textContent, /falha ao salvar foto/);
+    assert.equal(element("avatar-image").src, firstURL);
+    assert.equal(await cloud.photos.get("first@example.test/avatar").text(), "first");
+    cloud.failPhotoWrite = false;
+    element("avatar-file").files = [photo("second")];
+    await element("avatar-file").dispatch("change");
+    assert.notEqual(element("avatar-image").src, firstURL);
+    assert.equal(await cloud.photos.get("first@example.test/avatar").text(), "second");
 
     let releaseWrite;
     cloud.beforeWrite = () => new Promise((resolve) => { releaseWrite = resolve; });
@@ -311,8 +336,17 @@ test("replacing files recalculates the result and ignores outdated reads", async
     hourlyCheck();
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.match(element("selection-info").textContent, /1 selecionada/);
+    let releasePhoto;
+    cloud.beforePhotoRead = () => new Promise((resolve) => { releasePhoto = resolve; });
+    hourlyCheck();
+    await waitFor(() => releasePhoto);
+    cloud.beforePhotoRead = null;
     authListener("SIGNED_IN", { user: { id: "second@example.test", email: "second@example.test" } });
     await waitFor(() => element("account-name").textContent === "second@example.test" && element("account-message").textContent.includes("confirmados"));
+    releasePhoto();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(element("avatar-image").hidden, true);
+    assert.equal(element("avatar-initial").textContent, "S");
     assert.match(element("page-info").textContent, /0 mercadorias/);
     assert.match(element("last-import").textContent, /não identificada/);
     assert.equal(element("notification").hidden, true);
@@ -326,5 +360,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     delete globalThis.window;
     if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
     else delete globalThis.navigator;
+    if (originalCreateImageBitmap) globalThis.createImageBitmap = originalCreateImageBitmap;
+    else delete globalThis.createImageBitmap;
   }
 });

@@ -7,8 +7,8 @@
     <title>STUCK — Mercadorias paradas</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <meta name="theme-color" content="#ee4d2d">
-    <link rel="stylesheet" href="./styles.css?v=5">
-    <script type="module" src="./src/app.js?v=5"></script>
+    <link rel="stylesheet" href="./styles.css?v=6">
+    <script type="module" src="./src/app.js?v=6"></script>
   </head>
   <body>
     <div id="notification" class="notification" hidden>
@@ -24,9 +24,16 @@
           <span id="last-import">Última atualização: não identificada</span>
         </div>
         <details id="account-active" class="account-menu" hidden>
-          <summary id="account-name" class="button button-outline">Conta</summary>
+          <summary class="button button-outline account-summary">
+            <span id="account-avatar" class="account-avatar" aria-hidden="true"><span id="avatar-initial">C</span><img id="avatar-image" alt="" hidden></span>
+            <span id="account-name" class="account-name">Conta</span>
+          </summary>
           <div class="account-dropdown">
             <p id="account-email" class="note"></p>
+            <label class="avatar-upload button button-outline" for="avatar-file">Adicionar ou alterar foto</label>
+            <input id="avatar-file" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="avatar-hint">
+            <p id="avatar-hint" class="note">JPEG, PNG ou WebP de até 3 MB.</p>
+            <p id="avatar-message" class="message" role="status" aria-live="polite"></p>
             <form id="account-name-form">
               <label for="account-name-input">Nome</label>
               <input id="account-name-input" type="text" maxlength="80" autocomplete="name" required>
@@ -49,7 +56,7 @@
         </summary>
         <div class="imports-content">
           <div class="file-grid">
-            <label class="file-card" for="analyst-file"><span class="file-step">1</span><span class="file-body"><span class="file-title">Base</span><span class="file-hint">CSV com a coluna TN. Usamos apenas BR, Cidade, Entregador, Valor e Avaria.</span><input id="analyst-file" type="file" accept=".csv,text/csv" disabled></span></label>
+            <label class="file-card" for="analyst-file"><span class="file-step">1</span><span class="file-body"><span class="file-title">BASE <span class="required-badge">Obrigatório</span></span><span id="base-hint" class="file-hint">CSV com a coluna TN. Usamos apenas BR, Cidade, Entregador, Valor e Avaria.</span><input id="analyst-file" type="file" accept=".csv,text/csv" aria-required="true" aria-describedby="base-hint" disabled></span></label>
             <label class="file-card" for="spx-file"><span class="file-step">2</span><span class="file-body"><span class="file-title">Exportação do SPX</span><span id="spx-hint" class="file-hint">Selecione uma Base válida primeiro. O CSV do SPX deve conter SLS Tracking Number.</span><input id="spx-file" type="file" accept=".csv,text/csv" aria-describedby="spx-hint" disabled></span></label>
           </div>
           <div class="actions">

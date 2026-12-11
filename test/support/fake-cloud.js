@@ -1,10 +1,37 @@
 export function fakeCloud() {
   const rows = new Map();
+  const photos = new Map();
   const client = {
     rows,
+    photos,
     failReads: false,
     failWrites: false,
     beforeWrite: null,
+    failPhotoRead: false,
+    failPhotoWrite: false,
+    beforePhotoRead: null,
+    beforePhotoWrite: null,
+    storage: {
+      from(bucket) {
+        if (bucket !== "stuck-profile-photos") throw new Error("Unexpected bucket");
+        return {
+          async list(userId) {
+            if (client.beforePhotoRead) await client.beforePhotoRead();
+            if (client.failPhotoRead) return { data: null, error: { message: "falha ao consultar foto" } };
+            return { data: photos.has(`${userId}/avatar`) ? [{ name: "avatar" }] : [], error: null };
+          },
+          async download(path) {
+            return { data: photos.get(path), error: null };
+          },
+          async upload(path, file) {
+            if (client.beforePhotoWrite) await client.beforePhotoWrite();
+            if (client.failPhotoWrite) return { error: { message: "falha ao salvar foto" } };
+            photos.set(path, file);
+            return { error: null };
+          },
+        };
+      },
+    },
     from() {
       return {
         select() {

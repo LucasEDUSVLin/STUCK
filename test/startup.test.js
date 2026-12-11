@@ -10,6 +10,7 @@ class Element {
     this.hidden = false;
     this.disabled = false;
     this.dataset = {};
+    this.style = {};
     this.classList = { toggle() {} };
   }
   addEventListener() {}
@@ -17,6 +18,7 @@ class Element {
   replaceChildren(...children) { this.children = children; }
   get options() { return this.children; }
   setAttribute() {}
+  removeAttribute() {}
 }
 
 test("session routing and cloud startup do not wait for local database", async () => {
@@ -67,6 +69,7 @@ test("session routing and cloud startup do not wait for local database", async (
     setupPage();
     const cloud = fakeCloud();
     client.supabase.from = cloud.from;
+    client.supabase.storage = cloud.storage;
     client.supabase.auth.getSession = async () => ({
       data: { session: { user: { id: "user", email: "user@example.test" } } }, error: null,
     });
