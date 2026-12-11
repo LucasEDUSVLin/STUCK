@@ -49,6 +49,7 @@ class Element {
   scrollIntoView() {}
 
   showModal() { this.open = true; }
+  close() { this.open = false; }
 }
 
 test("replacing files recalculates the result and ignores outdated reads", async () => {
@@ -333,11 +334,23 @@ test("replacing files recalculates the result and ignores outdated reads", async
     const checkbox = element("table-body").children[0].children[0].children[0].children[0];
     checkbox.checked = true;
     checkbox.dispatch("change");
+    assert.equal(element("debt-open").disabled, false);
+    element("debt-open").dispatch("click");
+    assert.equal(element("debt-dialog").open, true);
+    assert.match(element("debt-dialog-selection").textContent, /1 mercadoria/);
     element("debt-type").value = "base";
     await element("debt-register").dispatch("click");
     assert.equal(cloud.debtRows.get("first@example.test").records[0].cents, 1050);
     assert.equal(cloud.debtRows.get("first@example.test").records[0].type, "base");
     assert.match(element("debt-action-message").textContent, /1 débito/);
+    element("debt-manage").open = true;
+    element("debt-manage").dispatch("toggle");
+    element("debt-search").value = "não encontrada";
+    element("debt-search").dispatch("input");
+    assert.match(element("debt-list").children[0].textContent, /Nenhum débito encontrado/);
+    element("debt-search").value = "BR_CLOUD";
+    element("debt-search").dispatch("input");
+    assert.equal(element("debt-list").children[0].children[0].children[0].textContent, "BR_CLOUD");
     select("analyst-file", file("TN,Valor\nBR_CLOUD,50.00\n"));
     await waitFor(() => cloud.rows.get("first@example.test").records[0].values.includes("50.00"));
     assert.equal(cloud.debtRows.get("first@example.test").records[0].cents, 1050);
@@ -351,6 +364,8 @@ test("replacing files recalculates the result and ignores outdated reads", async
     cloud.beforePhotoRead = null;
     authListener("SIGNED_IN", { user: { id: "second@example.test", email: "second@example.test" } });
     await waitFor(() => element("account-name").textContent === "second@example.test" && element("account-message").textContent.includes("confirmados"));
+    assert.equal(element("debt-dialog").open, false);
+    assert.equal(element("debt-search").value, "");
     releasePhoto();
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(element("avatar-image").hidden, true);

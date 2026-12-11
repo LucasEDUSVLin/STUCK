@@ -7,8 +7,8 @@
     <title>STUCK — Mercadorias paradas</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <meta name="theme-color" content="#ee4d2d">
-    <link rel="stylesheet" href="./styles.css?v=8">
-    <script type="module" src="./src/app.js?v=8"></script>
+    <link rel="stylesheet" href="./styles.css?v=9">
+    <script type="module" src="./src/app.js?v=9"></script>
   </head>
   <body>
     <div id="notification" class="notification" hidden>
@@ -79,6 +79,31 @@
         </div>
       </details>
 
+      <section class="panel debt-panel" aria-labelledby="debts-title">
+        <div class="debt-heading">
+          <div><p class="eyebrow">ACOMPANHAMENTO</p><h2 id="debts-title">Débitos por quinzena</h2></div>
+          <label for="debt-period">Quinzena<select id="debt-period" class="filter-control"></select></label>
+        </div>
+        <p id="debt-status" class="message" role="status" aria-live="polite">Carregando débitos...</p>
+        <button id="debt-retry" class="button button-outline" type="button" hidden>Tentar carregar novamente</button>
+        <div id="debt-content" hidden>
+          <div id="debt-summary" class="debt-summary"></div>
+          <div class="debt-charts">
+            <section class="debt-chart-card"><h3>Distribuição por tipo</h3><p class="note">Participação no valor da quinzena selecionada</p><div id="debt-chart"></div></section>
+            <section class="debt-chart-card"><h3>Evolução por quinzena</h3><p class="note">Quinzena selecionada e cinco anteriores</p><div id="debt-trend"></div></section>
+          </div>
+          <details id="debt-manage" class="debt-manage">
+            <summary><span>Consultar e alterar débitos</span><span class="disclosure" aria-hidden="true"><span class="i i-chevron-down"></span></span></summary>
+            <div class="debt-manage-content">
+              <p class="note">Busque na quinzena selecionada. Correções mantêm a data original; a remoção é permanente.</p>
+              <label class="debt-search-label" for="debt-search">Buscar por BR, cidade ou entregador</label>
+              <input id="debt-search" class="filter-control" type="search" placeholder="Buscar débito...">
+              <div id="debt-list" class="debt-list"></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
       <section id="results" class="panel results" aria-labelledby="results-title">
         <div class="section-heading">
           <div><p class="eyebrow">SUAS MERCADORIAS</p><h2 id="results-title">Histórico de mercadorias</h2></div>
@@ -100,13 +125,8 @@
         <div class="toolbar">
           <label class="search-label" for="search"><span class="search-box"><span class="i i-search" aria-hidden="true"></span><input id="search" class="search" type="search" aria-label="Buscar mercadorias" placeholder="Buscar Mercadorias..."></span></label>
           <div class="selection-info" id="selection-info" aria-live="polite">0 selecionadas</div>
+          <button id="debt-open" class="button button-outline" type="button" disabled>Registrar débito</button>
         </div>
-        <div class="debt-actions">
-          <label for="debt-type">Registrar selecionadas como</label>
-          <select id="debt-type" class="filter-control"><option value="base">Débito Base</option><option value="courier">Débito Entregador</option></select>
-          <button id="debt-register" class="button button-primary" type="button" disabled>Registrar débitos</button>
-        </div>
-        <p id="debt-action-message" class="message" role="status" aria-live="polite"></p>
         <p id="history-message" class="message" role="status" aria-live="polite"></p>
         <div class="table-wrap"><table><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>
         <div class="pagination" aria-label="Paginação do histórico">
@@ -118,25 +138,18 @@
         <p class="note">Sem login, histórico e cores ficam neste navegador e podem ser acessados por outras pessoas que o utilizem. Ao entrar, são exibidos apenas os dados da conta.</p>
         <p id="legacy-notice" class="note" hidden>Os registros anteriores de tratamento continuam salvos neste navegador, mas não aparecem nesta tela. <button id="legacy-download" class="text-button" type="button">Baixar cópia dos registros anteriores</button></p>
       </section>
-      <section class="panel debt-panel" aria-labelledby="debts-title">
-        <div class="debt-heading">
-          <div><p class="eyebrow">ACOMPANHAMENTO</p><h2 id="debts-title">Débitos por quinzena</h2></div>
-          <label for="debt-period">Quinzena<select id="debt-period" class="filter-control"></select></label>
-        </div>
-        <p id="debt-status" class="message" role="status" aria-live="polite">Carregando débitos...</p>
-        <button id="debt-retry" class="button button-outline" type="button" hidden>Tentar carregar novamente</button>
-        <div id="debt-content" hidden>
-          <div id="debt-summary" class="debt-summary"></div>
-          <div class="debt-charts">
-            <section><h3>Por tipo</h3><div id="debt-chart"></div></section>
-            <section><h3>Últimas quinzenas com débitos</h3><div id="debt-trend"></div></section>
-          </div>
-          <h3>Débitos da quinzena</h3>
-          <p class="note">O valor é registrado a partir da BASE e não muda em novas importações. Correções mantêm a data original.</p>
-          <div id="debt-list" class="debt-list"></div>
-        </div>
-      </section>
     </main>
+    <dialog id="debt-dialog" class="merchandise-dialog debt-dialog" aria-labelledby="debt-dialog-title">
+      <div class="detail-heading">
+        <div><p class="eyebrow">MERCADORIAS SELECIONADAS</p><h2 id="debt-dialog-title">Registrar débitos</h2></div>
+        <form method="dialog"><button id="debt-close" class="button button-outline" type="submit" aria-label="Fechar registro"><span class="i i-x" aria-hidden="true"></span>Fechar</button></form>
+      </div>
+      <p id="debt-dialog-selection" class="note"></p>
+      <label class="debt-type-label" for="debt-type">Tipo de débito</label>
+      <select id="debt-type" class="filter-control"><option value="base">Débito Base</option><option value="courier">Débito Entregador</option></select>
+      <p id="debt-action-message" class="message" role="status" aria-live="polite"></p>
+      <button id="debt-register" class="button button-primary" type="button" disabled>Registrar débitos</button>
+    </dialog>
     <dialog id="merchandise-dialog" class="merchandise-dialog" aria-labelledby="detail-title">
       <div class="detail-heading">
         <div><p class="eyebrow">INFORMAÇÕES DA MERCADORIA</p><h2 id="detail-title"></h2></div>

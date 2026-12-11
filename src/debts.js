@@ -40,6 +40,34 @@ export function formatCents(cents) {
   return `R$\u00a0${(amount / 100n).toLocaleString("pt-BR")},${String(amount % 100n).padStart(2, "0")}`;
 }
 
+export function debtPeriods(debts, selectedPeriod) {
+  const totals = new Map();
+  for (const debt of debts) {
+    const period = periodFor(debt.date);
+    if (!totals.has(period)) totals.set(period, { base: 0n, courier: 0n, count: 0 });
+    const total = totals.get(period);
+    total[debt.type] += BigInt(debt.cents);
+    total.count += 1;
+  }
+  let [year, month, half] = selectedPeriod.split("-").map(Number);
+  const periods = [];
+  for (let i = 0; i < 6; i += 1) {
+    const period = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${half}`;
+    periods.push({ period, ...(totals.get(period) ?? { base: 0n, courier: 0n, count: 0 }) });
+    if (half === 2) half = 1;
+    else {
+      half = 2;
+      month -= 1;
+      if (month === 0) { year -= 1; month = 12; }
+    }
+  }
+  return periods;
+}
+
+export function debtPercentage(value, total) {
+  return total > 0n ? Number((value * 1000n + total / 2n) / total) / 10 : 0;
+}
+
 export function loadDebts(storage) {
   const raw = storage.getItem(DEBT_KEY);
   if (raw === null) return [];

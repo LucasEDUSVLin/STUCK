@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { amountInCents, correctDebt, DEBT_KEY, formatCents, loadDebts, periodFor, registerDebts, removeDebt } from "../src/debts.js";
+import { amountInCents, correctDebt, DEBT_KEY, debtPercentage, debtPeriods, formatCents, loadDebts, periodFor, registerDebts, removeDebt } from "../src/debts.js";
 import { readCloud, updateCloud } from "../src/cloud.js";
 import { fakeCloud } from "./support/fake-cloud.js";
 import { IDBFactory } from "fake-indexeddb";
@@ -43,6 +43,27 @@ test("uses calendar half-months and rejects invalid amounts and dates", () => {
   assert.equal(formatCents(1005n), "R$\u00a010,05");
   assert.equal(formatCents(900719925474099300n), "R$\u00a09.007.199.254.740.993,00");
   assert.throws(() => loadDebts({ getItem: () => "[{}]" }), /inválidos/);
+});
+
+test("compares six consecutive half-months with exact totals and rounded percentages", () => {
+  const entries = [
+    { date: "2026-01-03", type: "base", cents: 1001 },
+    { date: "2026-01-14", type: "courier", cents: 500 },
+    { date: "2025-12-20", type: "base", cents: 250 },
+    { date: "2025-10-10", type: "base", cents: 200 },
+    { date: "2026-01-16", type: "base", cents: 900 },
+  ];
+  assert.deepEqual(debtPeriods(entries, "2026-01-1"), [
+    { period: "2026-01-1", base: 1001n, courier: 500n, count: 2 },
+    { period: "2025-12-2", base: 250n, courier: 0n, count: 1 },
+    { period: "2025-12-1", base: 0n, courier: 0n, count: 0 },
+    { period: "2025-11-2", base: 0n, courier: 0n, count: 0 },
+    { period: "2025-11-1", base: 0n, courier: 0n, count: 0 },
+    { period: "2025-10-2", base: 0n, courier: 0n, count: 0 },
+  ]);
+  assert.equal(debtPercentage(1001n, 1501n), 66.7);
+  assert.equal(debtPercentage(0n, 0n), 0);
+  assert.equal(debtPercentage(900719925474099300n, 900719925474099300n), 100);
 });
 
 test("keeps local debts separate and preserves data on failed operations", async () => {

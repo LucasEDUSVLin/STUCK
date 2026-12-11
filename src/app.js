@@ -6,7 +6,7 @@ import { displayValue, filterRecords, formatCurrency, getField, stationDays, sum
 import { readCloud, updateCloud } from "./cloud.js?v=8";
 import { supabase, LOCAL_MODE_KEY } from "./client.js";
 import { avatarFallback, readAvatar, saveAvatar } from "./avatar.js";
-import { DEBT_KEY, DEBT_TYPES, correctDebt, formatCents, loadDebts, localDate, periodFor, periodLabel, registerDebts, removeDebt } from "./debts.js";
+import { DEBT_KEY, DEBT_TYPES, correctDebt, debtPercentage, debtPeriods, formatCents, loadDebts, localDate, periodFor, periodLabel, registerDebts, removeDebt } from "./debts.js?v=9";
 
 export { supabase } from "./client.js";
 
@@ -25,6 +25,11 @@ const tableBody = $("#table-body");
 const searchInput = $("#search");
 const selectionInfo = $("#selection-info");
 const debtRegister = $("#debt-register");
+const debtOpen = $("#debt-open");
+const debtDialog = $("#debt-dialog");
+const debtClose = $("#debt-close");
+const debtSearch = $("#debt-search");
+const debtManage = $("#debt-manage");
 const debtType = $("#debt-type");
 const debtPeriod = $("#debt-period");
 const debtStatus = $("#debt-status");
@@ -326,9 +331,13 @@ async function activateCloud(user) {
   cloudReady = false;
   debtReady = false;
   debtSaving = false;
+  debtClose.disabled = false;
   debtRetry.hidden = true;
   debts = [];
   debtPeriod.value = "";
+  debtSearch.value = "";
+  debtManage.open = false;
+  if (debtDialog.open) debtDialog.close();
   setMessage(debtActionMessage, "");
   setMessage(debtStatus, "Carregando débitos...");
   renderDebts();
@@ -359,9 +368,13 @@ async function activateLocal() {
   cloudReady = false;
   debtReady = false;
   debtSaving = false;
+  debtClose.disabled = false;
   debtRetry.hidden = true;
   debts = [];
   debtPeriod.value = "";
+  debtSearch.value = "";
+  debtManage.open = false;
+  if (debtDialog.open) debtDialog.close();
   setMessage(debtActionMessage, "");
   renderDebts();
   clearFiles();
@@ -439,6 +452,9 @@ supabase.auth.onAuthStateChange((event, session) => {
         debtReady = false;
         debts = [];
         debtPeriod.value = "";
+        debtSearch.value = "";
+        debtManage.open = false;
+        if (debtDialog.open) debtDialog.close();
         renderDebts();
         displayRecords([], true);
         $("#dashboard").hidden = true;
@@ -676,40 +692,71 @@ function renderDebts() {
     card.append(debtText("span", "", label), debtText("strong", "", value));
     return card;
   }));
-  function bar(label, value, max, type = "") {
-    const row = document.createElement("div");
-    row.className = "debt-bar";
-    const labels = document.createElement("div");
-    labels.className = "debt-bar-label";
-    labels.append(debtText("span", "", label), debtText("strong", "", formatCents(value)));
-    const track = document.createElement("div");
-    track.className = "debt-bar-track";
-    track.setAttribute("aria-hidden", "true");
-    const fill = document.createElement("div");
-    fill.className = `debt-bar-fill ${type}`;
-    fill.style.width = max > 0n ? `${Number(value * 10000n / max) / 100}%` : "0%";
-    track.append(fill);
-    row.append(labels, track);
-    return row;
-  }
   const total = base + courier;
-  $("#debt-chart").replaceChildren(bar("Débito Base", base, total), bar("Débito Entregador", courier, total, "courier"));
-  const totals = new Map();
-  for (const debt of debts) {
-    const period = periodFor(debt.date);
-    totals.set(period, (totals.get(period) ?? 0n) + BigInt(debt.cents));
+  const distribution = document.createElement("div");
+  distribution.className = "debt-distribution";
+  const ring = document.createElement("div");
+  ring.className = "debt-ring";
+  ring.setAttribute("aria-hidden", "true");
+  const basePercent = debtPercentage(base, total);
+  ring.style.background = total
+    ? `conic-gradient(var(--orange) ${basePercent}%, var(--debt-courier) 0)`
+    : "var(--line)";
+  const ringCenter = document.createElement("div");
+  ringCenter.className = "debt-ring-center";
+  ringCenter.append(debtText("span", "", "Total"), debtText("strong", "", formatCents(total)));
+  ring.append(ringCenter);
+  const legend = document.createElement("div");
+  legend.className = "debt-legend";
+  for (const [label, value, type] of [["Débito Base", base, "base"], ["Débito Entregador", courier, "courier"]]) {
+    const item = document.createElement("div");
+    item.className = "debt-legend-item";
+    const name = debtText("span", `debt-legend-name ${type}`, label);
+    const percent = debtPercentage(value, total).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+    item.append(name, debtText("strong", "", formatCents(value)), debtText("span", "debt-legend-percent", `${percent}% do total`));
+    legend.append(item);
   }
-  const recent = [...totals.keys()].sort().reverse().slice(0, 6);
-  const max = recent.reduce((value, period) => totals.get(period) > value ? totals.get(period) : value, 0n);
-  $("#debt-trend").replaceChildren(...(recent.length
-    ? recent.map((period) => bar(periodLabel(period), totals.get(period), max))
-    : [debtText("p", "note", "Nenhum débito registrado.")]));
+  distribution.append(ring, legend);
+  $("#debt-chart").replaceChildren(distribution);
+
+  const recent = debtPeriods(debts, chosen);
+  const max = recent.reduce((largest, entry) => entry.base + entry.courier > largest ? entry.base + entry.courier : largest, 0n);
+  $("#debt-trend").replaceChildren(...recent.map((entry) => {
+    const row = document.createElement("div");
+    row.className = "debt-trend-row";
+    const heading = document.createElement("div");
+    heading.className = "debt-trend-heading";
+    heading.append(debtText("span", "", periodLabel(entry.period)), debtText("strong", "", formatCents(entry.base + entry.courier)));
+    const track = document.createElement("div");
+    track.className = "debt-trend-track";
+    track.setAttribute("aria-hidden", "true");
+    for (const [type, value] of [["base", entry.base], ["courier", entry.courier]]) {
+      const fill = document.createElement("span");
+      fill.className = `debt-trend-fill ${type}`;
+      fill.style.width = `${max > 0n ? Number(value * 10000n / max) / 100 : 0}%`;
+      track.append(fill);
+    }
+    const details = debtText("div", "debt-trend-details", `Base: ${formatCents(entry.base)} · Entregador: ${formatCents(entry.courier)} · ${entry.count} mercadoria(s)`);
+    row.append(heading, track, details);
+    return row;
+  }));
   const list = $("#debt-list");
+  if (!debtManage.open) {
+    list.replaceChildren();
+    return;
+  }
   if (!visible.length) {
     list.replaceChildren(debtText("p", "note", "Nenhum débito nesta quinzena."));
     return;
   }
-  list.replaceChildren(...visible.map((debt) => {
+  const query = debtSearch.value.trim().toLocaleLowerCase("pt-BR");
+  const matches = visible.filter((debt) => [debt.trackingNumber, debt.city, debt.courier]
+    .some((value) => value.toLocaleLowerCase("pt-BR").includes(query)));
+  if (!matches.length) {
+    list.replaceChildren(debtText("p", "note", "Nenhum débito encontrado nesta quinzena."));
+    return;
+  }
+  list.replaceChildren(...matches.map((debt) => {
     const item = document.createElement("article");
     item.className = "debt-entry";
     const title = document.createElement("div");
@@ -754,7 +801,10 @@ function renderDebts() {
         setMessage(debtStatus, success);
         notify(success);
       } catch (error) {
-        if (epoch === storageEpoch) setMessage(debtStatus, `Não foi possível alterar o débito: ${error.message}`, true);
+        if (epoch === storageEpoch) {
+          setMessage(debtStatus, `Não foi possível alterar o débito: ${error.message}`, true);
+          notify(`Não foi possível alterar o débito: ${error.message}`, true);
+        }
       } finally {
         save.disabled = false;
         remove.disabled = false;
@@ -762,7 +812,9 @@ function renderDebts() {
     };
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      action((storage) => correctDebt(storage, debt.trackingNumber, type.value, amount.value), "Débito corrigido.");
+      const selectedType = type.value;
+      const selectedAmount = amount.value;
+      action((storage) => correctDebt(storage, debt.trackingNumber, selectedType, selectedAmount), "Débito corrigido.");
     });
     remove.addEventListener("click", () => {
       if (window.confirm(`Remover o débito de ${debt.trackingNumber}?`)) {
@@ -775,6 +827,17 @@ function renderDebts() {
 }
 
 debtPeriod.addEventListener("change", renderDebts);
+debtSearch.addEventListener("input", renderDebts);
+debtManage.addEventListener("toggle", renderDebts);
+debtDialog.addEventListener("cancel", (event) => {
+  if (debtSaving) event.preventDefault();
+});
+debtOpen.addEventListener("click", () => {
+  if (!selected.size || !debtReady || debtSaving) return;
+  $("#debt-dialog-selection").textContent = `${selected.size} mercadoria(s) selecionada(s).`;
+  setMessage(debtActionMessage, "");
+  debtDialog.showModal();
+});
 debtRetry.addEventListener("click", async () => {
   if (cloudUser) {
     setMessage(debtStatus, "Carregando débitos...");
@@ -803,6 +866,8 @@ debtRegister.addEventListener("click", async () => {
   const epoch = storageEpoch;
   debtSaving = true;
   debtRegister.disabled = true;
+  debtOpen.disabled = true;
+  debtClose.disabled = true;
   setMessage(debtActionMessage, "Salvando débitos...");
   try {
     const result = await saveRecords((storage) => registerDebts(storage, chosen, type, date), "debt", "debt");
@@ -821,6 +886,8 @@ debtRegister.addEventListener("click", async () => {
   } finally {
     if (epoch === storageEpoch) {
       debtSaving = false;
+      debtClose.disabled = false;
+      debtOpen.disabled = !selected.size || !debtReady;
       debtRegister.disabled = !selected.size || !debtReady;
     }
   }
@@ -987,6 +1054,7 @@ function renderTable() {
   }
   tableBody.replaceChildren(fragment);
   selectionInfo.textContent = `${selected.size} selecionada${selected.size === 1 ? "" : "s"}`;
+  debtOpen.disabled = !selected.size || !debtReady || debtSaving;
   debtRegister.disabled = !selected.size || !debtReady || debtSaving;
   pageInfo.textContent = `Página ${currentPage + 1} de ${pageCount} · ${filtered.length} mercadorias`;
   previousPage.disabled = currentPage === 0;
