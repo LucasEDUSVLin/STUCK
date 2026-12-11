@@ -7,10 +7,15 @@
     <title>STUCK — Mercadorias paradas</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <meta name="theme-color" content="#ee4d2d">
-    <link rel="stylesheet" href="./styles.css?v=2">
-    <script type="module" src="./src/app.js?v=2"></script>
+    <link rel="stylesheet" href="./styles.css?v=3">
+    <script type="module" src="./src/app.js?v=3"></script>
   </head>
   <body>
+    <div id="notification" class="notification" hidden>
+      <span class="i i-check" aria-hidden="true"></span>
+      <p id="notification-message" role="status" aria-live="polite"></p>
+      <button id="notification-dismiss" type="button" aria-label="Fechar notificação"><span class="i i-x" aria-hidden="true"></span></button>
+    </div>
     <header id="dashboard-header" class="topbar" hidden>
       <div class="brand"><span class="brand-icon" aria-hidden="true"><span class="i i-package"></span></span><div><h1>STUCK</h1><p>GESTÃO DE MERCADORIAS</p></div></div>
       <button id="theme-button" class="button button-light" type="button" aria-label="Ativar tema escuro"><span class="i i-moon" aria-hidden="true"></span><span class="label">Modo escuro</span></button>
@@ -81,7 +86,7 @@
           <button id="next-page" class="button button-outline" type="button">Próxima</button>
         </div>
         <p class="note table-note">Use <strong>Detalhes</strong> em cada BR para ver todos os campos usados. A BR permanece fixa ao rolar a tabela. A seleção é feita por página e vale apenas durante esta sessão. O CSV inclui todas as mercadorias, mesmo com filtro ativo.</p>
-        <p class="note">Sem login, histórico e cores ficam somente neste navegador. Ao entrar, são exibidos os dados da conta; use a opção de copiar o histórico local para transferir os registros existentes.</p>
+        <p class="note">Sem login, histórico e cores ficam neste navegador e podem ser acessados por outras pessoas que o utilizem. Ao entrar, são exibidos os dados da conta; copie o histórico local somente se ele for seu.</p>
         <p id="legacy-notice" class="note" hidden>Os registros anteriores de tratamento continuam salvos neste navegador, mas não aparecem nesta tela. <button id="legacy-download" class="text-button" type="button">Baixar cópia dos registros anteriores</button></p>
       </section>
     </main>

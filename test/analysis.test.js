@@ -61,3 +61,21 @@ test("calculates useful analysis metrics using Brazilian currency formats", () =
     matchedSPX: 2,
   });
 });
+
+test("does not turn invalid, missing or partial monetary values into a complete total", () => {
+  const withValue = (value) => ({ ...records[0], values: records[0].values.map((item, index) => index === 4 ? value : item) });
+  assert.equal(formatCurrency("valor 12"), "valor 12");
+  assert.equal(formatCurrency("null"), "Não informado");
+  assert.equal(formatCurrency("R$ 1.009,90"), "R$\u00a01.009,90");
+  assert.equal(summarize([withValue("inválido")], now).totalValue, "Não informado");
+  assert.equal(summarize([withValue("10,50"), withValue("")], now).totalValue, "R$\u00a010,50 (parcial)");
+  assert.equal(summarize([withValue("0")], now).totalValue, "R$\u00a00,00");
+});
+
+test("does not calculate days from invalid or future SPX timestamps", () => {
+  const withDate = (date) => ({ ...records[0], values: records[0].values.map((item, index) => index === 9 ? date : item) });
+  for (const date of ["31-02-2026 10:00", "01-12-2026 25:00", "01-12-2026 10:60", "11-12-2026 10:00"]) {
+    assert.equal(stationDays(withDate(date), now), null, date);
+  }
+  assert.equal(stationDays(withDate("10-12-2026 11:00"), now), 0);
+});

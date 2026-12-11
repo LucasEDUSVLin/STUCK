@@ -122,9 +122,14 @@ test("replacing files recalculates the result and ignores outdated reads", async
     element("copy-brs-button").dispatch("click");
     await waitFor(() => copied === "BR1\nBR2");
     assert.match(element("copy-brs-message").textContent, /2 BRs copiadas/);
+    assert.equal(element("notification").hidden, false);
+    assert.equal(element("notification-message").textContent, "2 BRs copiadas.");
+    element("notification-dismiss").dispatch("click");
+    assert.equal(element("notification").hidden, true);
     clipboardError = true;
     element("copy-brs-button").dispatch("click");
     await waitFor(() => element("copy-brs-message").textContent.includes("Permissão negada"));
+    assert.match(element("notification-message").textContent, /Não foi possível copiar.*Permissão negada/);
     clipboardError = false;
     select("analyst-file", file("Outro\nBR3\n"));
     await waitFor(() => element("copy-brs-message").textContent.includes('coluna obrigatória "TN"'));
@@ -145,6 +150,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     finishFirstSpx("SLS Tracking Number,Status\nBR1,Delivering\n");
     await waitFor(() => rowValues()?.[5] === "Delivering");
     assert.equal(element("analysis-spinner").hidden, true);
+    assert.match(element("notification-message").textContent, /Cruzamento concluído: 1 de 1/);
     assert.equal(trackingNumber(), "BR1");
     assert.equal(rowValues()[5], "Delivering");
     element("table-body").children[0].children[0].children.at(-1).children[0].dispatch("click");
@@ -169,6 +175,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     await waitFor(() => element("message").textContent.includes("SLS Tracking Number"));
     assert.equal(element("analysis-spinner").hidden, true);
     assert.match(element("message").textContent, /SLS Tracking Number/);
+    assert.match(element("notification-message").textContent, /Não foi possível atualizar/);
     assert.equal(rowValues(1)[5], "Não informado");
     select("spx-file", file("SLS Tracking Number,Status\nBR2,Delivered\n"));
     await waitFor(() => rowValues(1)?.[5] === "Delivered");
@@ -247,6 +254,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     authListener("SIGNED_IN", { user: { id: "second@example.test", email: "second@example.test" } });
     await waitFor(() => element("account-message").textContent.includes("second@example.test"));
     assert.match(element("page-info").textContent, /0 mercadorias/);
+    assert.equal(element("notification").hidden, true);
     assert.equal(cloud.rows.has("second@example.test"), false);
     await element("account-signout").dispatch("click");
     await waitFor(() => element("dashboard").hidden);

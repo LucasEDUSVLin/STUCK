@@ -2,7 +2,7 @@ import { parseCSV, previewTrackingNumbers, reconcile, serializeCSV } from "./cor
 import { loadHistory } from "./history.js";
 import { COLORS, loadMerchandise, saveColor, saveImport, tableData } from "./merchandise.js";
 import { initializeStorage, updateStorage } from "./storage.js";
-import { displayValue, filterRecords, formatCurrency, getField, stationDays, summarize, trimBase, uniqueValues, visibleEntries } from "./analysis.js";
+import { displayValue, filterRecords, formatCurrency, getField, stationDays, summarize, trimBase, uniqueValues, visibleEntries } from "./analysis.js?v=3";
 import { mergeLocalRecords, readCloud, updateCloud } from "./cloud.js";
 import { supabase, LOCAL_MODE_KEY } from "./client.js";
 
@@ -38,6 +38,10 @@ const accountMessage = $("#account-message");
 const accountRefresh = $("#account-refresh");
 const accountMigrate = $("#account-migrate");
 const accountSignout = $("#account-signout");
+const notification = $("#notification");
+const notificationMessage = $("#notification-message");
+const notificationIcon = $("#notification > .i");
+let notificationTimer;
 const filterFields = ["city", "courier", "spxStatus", "currentStation", "damage", "color"];
 const filterControls = Object.fromEntries(filterFields.map((field) => [field, $(`#filter-${field}`)]));
 const minDaysFilter = $("#filter-minDays");
@@ -59,6 +63,23 @@ let storageEpoch = 0;
 let dataVersion = 0;
 let refreshSequence = 0;
 let writeQueue = Promise.resolve();
+
+function dismissNotification() {
+  clearTimeout(notificationTimer);
+  notification.hidden = true;
+  notificationMessage.textContent = "";
+}
+
+function notify(text, isError = false) {
+  clearTimeout(notificationTimer);
+  notification.classList.toggle("error", isError);
+  notificationIcon.className = `i i-${isError ? "alert" : "check"}`;
+  notification.hidden = false;
+  notificationMessage.textContent = text;
+  notificationTimer = setTimeout(dismissNotification, isError ? 9000 : 5000);
+}
+
+$("#notification-dismiss").addEventListener("click", dismissNotification);
 
 function saveRecords(operation) {
   const epoch = storageEpoch;
@@ -111,6 +132,7 @@ async function refreshCloud() {
 
 async function activateCloud(user) {
   if (cloudUser?.id === user.id) return;
+  dismissNotification();
   storageEpoch += 1;
   cloudUser = user;
   cloudReady = false;
@@ -124,6 +146,7 @@ async function activateCloud(user) {
 }
 
 async function activateLocal() {
+  dismissNotification();
   const epoch = ++storageEpoch;
   cloudUser = null;
   cloudReady = false;
@@ -151,7 +174,7 @@ accountSignout.addEventListener("click", async () => {
 });
 accountMigrate.addEventListener("click", async () => {
   if (!cloudUser || !database || !cloudReady) return;
-  if (!window.confirm("Copiar para sua conta as mercadorias deste navegador que ainda não existem na nuvem? Os dados locais não serão apagados.")) return;
+  if (!window.confirm("Copiar para sua conta as mercadorias deste navegador que ainda não existem na nuvem? Dados locais podem pertencer a outra pessoa que usou este navegador. Confira antes de continuar. Os dados locais não serão apagados.")) return;
   const epoch = storageEpoch;
   try {
     const localRecords = await updateStorage(database, loadMerchandise);
@@ -160,8 +183,12 @@ accountMigrate.addEventListener("click", async () => {
     if (!result) return;
     displayRecords(result);
     setMessage(accountMessage, "Histórico local copiado para a conta. Os registros já existentes na nuvem foram preservados.");
+    notify("Histórico local copiado para a conta.");
   } catch (error) {
-    if (epoch === storageEpoch) setMessage(accountMessage, `Não foi possível copiar o histórico: ${error.message}`, true);
+    if (epoch === storageEpoch) {
+      setMessage(accountMessage, `Não foi possível copiar o histórico: ${error.message}`, true);
+      notify(`Não foi possível copiar o histórico: ${error.message}`, true);
+    }
   }
 });
 
@@ -169,6 +196,7 @@ supabase.auth.onAuthStateChange((event, session) => {
   if (event === "SIGNED_OUT" || event === "SIGNED_IN") {
     setTimeout(() => {
       if (event === "SIGNED_OUT" && cloudUser) {
+        dismissNotification();
         storageEpoch += 1;
         cloudUser = null;
         displayRecords([], true);
@@ -221,6 +249,7 @@ async function readPreviewBRs() {
     if (version !== previewVersion) return;
     setMessage(copyBRsMessage, `Não foi possível ler as BRs: ${error.message}`, true);
     setMessage(message, "Corrija a Base antes de importar o SPX.", true);
+    notify(`Não foi possível ler a Base: ${error.message}`, true);
   }
 }
 
@@ -231,9 +260,15 @@ async function copyPreviewBRs() {
   try {
     if (!navigator.clipboard?.writeText) throw new Error("A área de transferência não está disponível neste navegador.");
     await navigator.clipboard.writeText(previewBRs.join("\n"));
-    if (version === previewVersion) setMessage(copyBRsMessage, `${count} BRs copiadas. Cole-as no SPX.`);
+    if (version === previewVersion) {
+      setMessage(copyBRsMessage, `${count} BRs copiadas. Cole-as no SPX.`);
+      notify(`${count} BR${count === 1 ? "" : "s"} copiada${count === 1 ? "" : "s"}.`);
+    }
   } catch (error) {
-    if (version === previewVersion) setMessage(copyBRsMessage, `Não foi possível copiar as BRs: ${error.message}`, true);
+    if (version === previewVersion) {
+      setMessage(copyBRsMessage, `Não foi possível copiar as BRs: ${error.message}`, true);
+      notify(`Não foi possível copiar as BRs: ${error.message}`, true);
+    }
   }
 }
 
@@ -452,11 +487,13 @@ function renderTable() {
         if (!saved) return;
         records = saved;
         setMessage(historyMessage, cloudUser ? "Cor salva na nuvem." : "Cor salva neste navegador.");
+        notify("Cor salva.");
         renderTable();
       } catch (error) {
         if (epoch !== storageEpoch) return;
         color.value = record.color;
         setMessage(historyMessage, `Não foi possível salvar a cor: ${error.message}`, true);
+        notify(`Não foi possível salvar a cor: ${error.message}`, true);
       } finally {
         color.disabled = false;
       }
@@ -545,9 +582,11 @@ async function analyzeFiles() {
     renderTable();
     setMessage(historyMessage, cloudUser ? "Histórico atualizado e salvo na nuvem." : "Histórico atualizado e salvo neste navegador.");
     setMessage(message, `${result.summary.matched} de ${result.summary.previewCount} BRs da Base encontradas no SPX.`);
+    notify(`Cruzamento concluído: ${result.summary.matched} de ${result.summary.previewCount} BRs encontradas no SPX.`);
   } catch (error) {
     if (version !== analysisVersion) return;
     setMessage(message, `Não foi possível atualizar o histórico: ${error.message}`, true);
+    notify(`Não foi possível atualizar o histórico: ${error.message}`, true);
   } finally {
     if (version === analysisVersion) setAnalyzing(false);
   }

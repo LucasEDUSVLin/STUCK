@@ -51,12 +51,14 @@ function parseSpxDate(value) {
   if (!match) return null;
   const [, day, month, year, hour = "0", minute = "0"] = match;
   const date = new Date(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute));
-  return date.getMonth() === Number(month) - 1 ? date : null;
+  return date.getFullYear() === Number(year) && date.getMonth() === Number(month) - 1 &&
+    date.getDate() === Number(day) && date.getHours() === Number(hour) &&
+    date.getMinutes() === Number(minute) ? date : null;
 }
 
 export function stationDays(record, now = new Date()) {
   const date = parseSpxDate(getField(record, "currentStationReceived"));
-  return date ? Math.max(0, Math.floor((now - date) / DAY_MS)) : null;
+  return date && date <= now ? Math.floor((now - date) / DAY_MS) : null;
 }
 
 function columnIndex(record, field) {
@@ -83,8 +85,11 @@ export function uniqueValues(records, field) {
 }
 
 function numericValue(value) {
-  const cleaned = value.trim().replace(/[^\d,.-]/g, "");
-  if (!cleaned) return null;
+  const cleaned = value.trim().replace(/^R\$\s*/i, "");
+  const pattern = cleaned.includes(",")
+    ? /^-?(?:\d+|\d{1,3}(?:\.\d{3})+),\d+$/
+    : /^-?\d+(?:\.\d+)?$/;
+  if (!pattern.test(cleaned)) return null;
   const normalized = cleaned.includes(",")
     ? cleaned.replace(/\./g, "").replace(",", ".")
     : cleaned;
@@ -93,7 +98,8 @@ function numericValue(value) {
 }
 
 export function formatCurrency(value) {
-  return (numericValue(value) ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const number = numericValue(value);
+  return number === null ? displayValue(value) : number.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
 export function filterRecords(records, filters) {
@@ -123,7 +129,8 @@ export function filterRecords(records, filters) {
 }
 
 export function summarize(records, now = new Date()) {
-  const totalValue = records.reduce((sum, record) => sum + (numericValue(getField(record, "value")) ?? 0), 0);
+  const values = records.map((record) => numericValue(getField(record, "value"))).filter((value) => value !== null);
+  const totalValue = values.reduce((sum, value) => sum + value, 0);
   const days = records.map((record) => stationDays(record, now)).filter((value) => value !== null);
   const damaged = records.filter((record) => {
     const value = getField(record, "damage").trim().toLocaleLowerCase("pt-BR");
@@ -131,7 +138,8 @@ export function summarize(records, now = new Date()) {
   }).length;
   return {
     count: records.length,
-    totalValue: totalValue.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }),
+    totalValue: records.length && !values.length ? "Não informado" :
+      `${totalValue.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}${values.length < records.length ? " (parcial)" : ""}`,
     averageDays: days.length
       ? (days.reduce((sum, value) => sum + value, 0) / days.length).toLocaleString("pt-BR", { maximumFractionDigits: 1 })
       : "Não informado",

@@ -120,6 +120,12 @@ button, select, summary, input[type="checkbox"] { cursor: pointer; }
 .note { margin: 8px 0 0; color: var(--muted); font-size: .76rem; line-height: 1.5; }
 .message { min-height: 1.2em; margin: 10px 0 0; color: var(--muted); font-size: .8rem; }
 .message.error { color: var(--error); font-weight: 600; }
+.notification { position: fixed; z-index: 100; top: 16px; right: 16px; display: flex; align-items: flex-start; gap: 10px; width: min(390px, calc(100vw - 32px)); padding: 14px; border: 1px solid var(--line); border-left: 4px solid #218467; border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
+.notification > .i { margin-top: 2px; color: #218467; }
+.notification.error { border-left-color: var(--error); }
+.notification.error > .i { color: var(--error); }
+.notification p { flex: 1; margin: 0; font-size: .85rem; font-weight: 600; overflow-wrap: anywhere; }
+.notification button { padding: 1px; border: 0; background: transparent; color: var(--muted); line-height: 1; }
 .analysis-status { display: flex; align-items: center; gap: 9px; margin-top: 10px; }
 .analysis-status .message { margin: 0; }
 .spinner { flex: none; width: 18px; height: 18px; border: 2px solid var(--line); border-top-color: var(--orange); border-radius: 50%; animation: spin .75s linear infinite; }
