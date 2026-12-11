@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { amountInCents, correctDebt, DEBT_KEY, debtPercentage, debtPeriods, formatCents, loadDebts, periodFor, registerDebts, removeDebt } from "../src/debts.js";
+import { amountInCents, DEBT_KEY, debtPercentage, debtPeriods, formatCents, loadDebts, periodFor, registerDebts } from "../src/debts.js";
 import { readCloud, updateCloud } from "../src/cloud.js";
 import { fakeCloud } from "./support/fake-cloud.js";
 import { IDBFactory } from "fake-indexeddb";
@@ -14,7 +14,7 @@ function merchandise(trackingNumber, value) {
   return { trackingNumber, headers: ["TN", "Valor", "Cidade", "Entegador"], values: [trackingNumber, value, "Cidade", "Ana"] };
 }
 
-test("registers valid selected BRs once, preserving the original value and date through corrections", () => {
+test("registers valid selected BRs once, preserving the original value and date", () => {
   const store = storage();
   const first = registerDebts(store, [merchandise("BR1", "1.009,90"), merchandise("BR2", ""), merchandise("BR3", "0")], "base", "2026-02-15");
   assert.equal(first.added, 1);
@@ -23,13 +23,9 @@ test("registers valid selected BRs once, preserving the original value and date 
   const repeat = registerDebts(store, [merchandise("BR1", "20,00")], "courier", "2026-02-16");
   assert.deepEqual(repeat.existing, ["BR1"]);
   assert.equal(repeat.debts[0].cents, 100990);
-  const corrected = correctDebt(store, "BR1", "courier", "12,34");
-  assert.equal(corrected[0].date, "2026-02-15");
-  assert.equal(corrected[0].cents, 1234);
-  assert.throws(() => correctDebt(store, "BR1", "base", "0"), /maior que zero/);
-  assert.equal(loadDebts(store)[0].cents, 1234);
-  assert.deepEqual(removeDebt(store, "BR1"), []);
-  assert.throws(() => removeDebt(store, "BR1"), /não encontrado/);
+  assert.equal(repeat.debts[0].date, "2026-02-15");
+  assert.equal(repeat.debts[0].type, "base");
+  assert.deepEqual(loadDebts(store), first.debts);
 });
 
 test("uses calendar half-months and rejects invalid amounts and dates", () => {
@@ -71,7 +67,7 @@ test("keeps local debts separate and preserves data on failed operations", async
   const { db } = initialized;
   await updateStorage(db, (s) => registerDebts(s, [merchandise("BR1", "10")], "base", "2026-12-01"), DEBT_KEY);
   assert.equal((await updateStorage(db, loadDebts, DEBT_KEY))[0].trackingNumber, "BR1");
-  await assert.rejects(updateStorage(db, (s) => correctDebt(s, "BR1", "base", "0"), DEBT_KEY), /maior que zero/);
+  await assert.rejects(updateStorage(db, (s) => registerDebts(s, [], "inválido", "2026-12-01"), DEBT_KEY), /inválido/);
   assert.equal((await updateStorage(db, loadDebts, DEBT_KEY))[0].cents, 1000);
   db.close();
 });

@@ -253,13 +253,18 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--orange);
 .debt-dialog { width: min(460px, calc(100% - 24px)); }
 .debt-dialog #debt-register { margin-top: 14px; }
 .debt-dialog .message:empty { min-height: 0; margin: 0; }
+.debt-warning { margin: 14px 0 8px; color: var(--error); font-size: .78rem; font-weight: 650; line-height: 1.45; }
+.debt-preview { max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.debt-preview-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; font-size: .76rem; overflow-wrap: anywhere; }
+.debt-preview-row + .debt-preview-row { border-top: 1px solid var(--line); }
+.debt-preview-row span:last-child { flex: none; text-align: right; }
+.debt-confirm { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: .78rem; line-height: 1.4; }
+.debt-confirm input { flex: none; }
 .debt-list { display: grid; gap: 10px; margin-top: 12px; }
 .debt-entry { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .debt-entry-title { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; overflow-wrap: anywhere; }
 .debt-entry-meta { color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
-.debt-entry form { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
-.debt-entry label { display: grid; gap: 4px; flex: 1 1 130px; font-size: .72rem; font-weight: 700; }
-.debt-entry .filter-control { width: 100%; }
+.debt-entry-values { display: flex; gap: 16px; flex-wrap: wrap; font-size: .78rem; }
 
 .table-wrap { max-height: 68vh; margin-top: 10px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
 table { width: 100%; border-collapse: separate; border-spacing: 0; white-space: nowrap; font-size: .76rem; }

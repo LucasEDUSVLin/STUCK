@@ -100,24 +100,3 @@ export function registerDebts(storage, records, type, date) {
   storage.setItem(DEBT_KEY, JSON.stringify(debts));
   return { debts, invalid, existing, added: records.length - invalid.length - existing.length };
 }
-
-export function correctDebt(storage, trackingNumber, type, value) {
-  const debts = loadDebts(storage);
-  const debt = debts.find((entry) => entry.trackingNumber === trackingNumber);
-  const cents = amountInCents(value);
-  if (!debt) throw new Error("Débito não encontrado. Atualize os dados e tente novamente.");
-  if (!Object.hasOwn(DEBT_TYPES, type) || cents === null) throw new Error("Informe um tipo e um valor válido maior que zero, com até duas casas decimais.");
-  debt.type = type;
-  debt.cents = cents;
-  storage.setItem(DEBT_KEY, JSON.stringify(debts));
-  return debts;
-}
-
-export function removeDebt(storage, trackingNumber) {
-  const debts = loadDebts(storage);
-  const index = debts.findIndex((entry) => entry.trackingNumber === trackingNumber);
-  if (index < 0) throw new Error("Débito não encontrado. Atualize os dados e tente novamente.");
-  debts.splice(index, 1);
-  storage.setItem(DEBT_KEY, JSON.stringify(debts));
-  return debts;
-}

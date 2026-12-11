@@ -338,11 +338,18 @@ test("replacing files recalculates the result and ignores outdated reads", async
     element("debt-open").dispatch("click");
     assert.equal(element("debt-dialog").open, true);
     assert.match(element("debt-dialog-selection").textContent, /1 mercadoria/);
+    assert.equal(element("debt-register").disabled, true);
+    assert.equal(element("debt-preview").children[0].children[1].textContent, "R$\u00a010,50");
+    await element("debt-register").dispatch("click");
+    assert.equal(cloud.debtRows.size, 0);
     element("debt-type").value = "base";
+    element("debt-confirm").checked = true;
+    element("debt-confirm").dispatch("change");
     await element("debt-register").dispatch("click");
     assert.equal(cloud.debtRows.get("first@example.test").records[0].cents, 1050);
     assert.equal(cloud.debtRows.get("first@example.test").records[0].type, "base");
     assert.match(element("debt-action-message").textContent, /1 débito/);
+    assert.equal(element("debt-register").disabled, true);
     element("debt-manage").open = true;
     element("debt-manage").dispatch("toggle");
     element("debt-search").value = "não encontrada";
@@ -351,6 +358,8 @@ test("replacing files recalculates the result and ignores outdated reads", async
     element("debt-search").value = "BR_CLOUD";
     element("debt-search").dispatch("input");
     assert.equal(element("debt-list").children[0].children[0].children[0].textContent, "BR_CLOUD");
+    assert.equal(element("debt-list").children[0].children[2].children[0].textContent, "Débito Base");
+    assert.equal(element("debt-list").children[0].children[2].children[1].textContent, "R$\u00a010,50");
     select("analyst-file", file("TN,Valor\nBR_CLOUD,50.00\n"));
     await waitFor(() => cloud.rows.get("first@example.test").records[0].values.includes("50.00"));
     assert.equal(cloud.debtRows.get("first@example.test").records[0].cents, 1050);

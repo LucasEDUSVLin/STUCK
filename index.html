@@ -7,8 +7,8 @@
     <title>STUCK — Mercadorias paradas</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <meta name="theme-color" content="#ee4d2d">
-    <link rel="stylesheet" href="./styles.css?v=9">
-    <script type="module" src="./src/app.js?v=9"></script>
+    <link rel="stylesheet" href="./styles.css?v=10">
+    <script type="module" src="./src/app.js?v=10"></script>
   </head>
   <body>
     <div id="notification" class="notification" hidden>
@@ -93,9 +93,9 @@
             <section class="debt-chart-card"><h3>Evolução por quinzena</h3><p class="note">Quinzena selecionada e cinco anteriores</p><div id="debt-trend"></div></section>
           </div>
           <details id="debt-manage" class="debt-manage">
-            <summary><span>Consultar e alterar débitos</span><span class="disclosure" aria-hidden="true"><span class="i i-chevron-down"></span></span></summary>
+            <summary><span>Consultar débitos</span><span class="disclosure" aria-hidden="true"><span class="i i-chevron-down"></span></span></summary>
             <div class="debt-manage-content">
-              <p class="note">Busque na quinzena selecionada. Correções mantêm a data original; a remoção é permanente.</p>
+              <p class="note">Busque na quinzena selecionada. Débitos registrados não podem ser alterados ou removidos pelo STUCK.</p>
               <label class="debt-search-label" for="debt-search">Buscar por BR, cidade ou entregador</label>
               <input id="debt-search" class="filter-control" type="search" placeholder="Buscar débito...">
               <div id="debt-list" class="debt-list"></div>
@@ -147,6 +147,9 @@
       <p id="debt-dialog-selection" class="note"></p>
       <label class="debt-type-label" for="debt-type">Tipo de débito</label>
       <select id="debt-type" class="filter-control"><option value="base">Débito Base</option><option value="courier">Débito Entregador</option></select>
+      <p class="debt-warning">Confira as mercadorias e os valores: após o registro, não será possível alterar ou remover estes débitos pelo STUCK.</p>
+      <div id="debt-preview" class="debt-preview" aria-label="Valores das mercadorias selecionadas"></div>
+      <label class="debt-confirm"><input id="debt-confirm" type="checkbox"> Conferi os valores e o tipo de débito.</label>
       <p id="debt-action-message" class="message" role="status" aria-live="polite"></p>
       <button id="debt-register" class="button button-primary" type="button" disabled>Registrar débitos</button>
     </dialog>

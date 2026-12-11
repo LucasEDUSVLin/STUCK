@@ -6,7 +6,7 @@ import { displayValue, filterRecords, formatCurrency, getField, stationDays, sum
 import { readCloud, updateCloud } from "./cloud.js?v=8";
 import { supabase, LOCAL_MODE_KEY } from "./client.js";
 import { avatarFallback, readAvatar, saveAvatar } from "./avatar.js";
-import { DEBT_KEY, DEBT_TYPES, correctDebt, debtPercentage, debtPeriods, formatCents, loadDebts, localDate, periodFor, periodLabel, registerDebts, removeDebt } from "./debts.js?v=9";
+import { DEBT_KEY, DEBT_TYPES, amountInCents, debtPercentage, debtPeriods, formatCents, loadDebts, localDate, periodFor, periodLabel, registerDebts } from "./debts.js?v=10";
 
 export { supabase } from "./client.js";
 
@@ -28,6 +28,7 @@ const debtRegister = $("#debt-register");
 const debtOpen = $("#debt-open");
 const debtDialog = $("#debt-dialog");
 const debtClose = $("#debt-close");
+const debtConfirm = $("#debt-confirm");
 const debtSearch = $("#debt-search");
 const debtManage = $("#debt-manage");
 const debtType = $("#debt-type");
@@ -73,6 +74,7 @@ let records = [];
 let debts = [];
 let debtReady = false;
 let debtSaving = false;
+let debtSelection = [];
 let debtRefreshSequence = 0;
 let debtVersion = 0;
 let database;
@@ -331,6 +333,10 @@ async function activateCloud(user) {
   cloudReady = false;
   debtReady = false;
   debtSaving = false;
+  debtSelection = [];
+  debtConfirm.checked = false;
+  debtConfirm.disabled = false;
+  debtType.disabled = false;
   debtClose.disabled = false;
   debtRetry.hidden = true;
   debts = [];
@@ -368,6 +374,10 @@ async function activateLocal() {
   cloudReady = false;
   debtReady = false;
   debtSaving = false;
+  debtSelection = [];
+  debtConfirm.checked = false;
+  debtConfirm.disabled = false;
+  debtType.disabled = false;
   debtClose.disabled = false;
   debtRetry.hidden = true;
   debts = [];
@@ -450,6 +460,8 @@ supabase.auth.onAuthStateChange((event, session) => {
         showAvatar(null);
         cloudUser = null;
         debtReady = false;
+        debtSelection = [];
+        debtConfirm.checked = false;
         debts = [];
         debtPeriod.value = "";
         debtSearch.value = "";
@@ -763,65 +775,10 @@ function renderDebts() {
     title.className = "debt-entry-title";
     title.append(debtText("strong", "", debt.trackingNumber), debtText("span", "debt-entry-meta", `Registrado em ${debt.date.split("-").reverse().join("/")}`));
     const meta = debtText("div", "debt-entry-meta", `Cidade: ${displayValue(debt.city)} · Entregador: ${displayValue(debt.courier)}`);
-    const form = document.createElement("form");
-    const typeLabel = debtText("label", "", "Tipo");
-    const type = document.createElement("select");
-    type.className = "filter-control";
-    for (const [value, label] of Object.entries(DEBT_TYPES)) {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = label;
-      type.append(option);
-    }
-    type.value = debt.type;
-    typeLabel.append(type);
-    const amountLabel = debtText("label", "", "Valor (R$)");
-    const amount = document.createElement("input");
-    amount.className = "filter-control";
-    amount.type = "text";
-    amount.inputMode = "decimal";
-    amount.required = true;
-    amount.value = `${Math.floor(debt.cents / 100)},${String(debt.cents % 100).padStart(2, "0")}`;
-    amountLabel.append(amount);
-    const save = debtText("button", "button button-outline", "Salvar correção");
-    save.type = "submit";
-    const remove = debtText("button", "button button-outline", "Remover");
-    remove.type = "button";
-    form.append(typeLabel, amountLabel, save, remove);
-    const action = async (operation, success) => {
-      save.disabled = true;
-      remove.disabled = true;
-      const epoch = storageEpoch;
-      try {
-        const result = await saveRecords(operation, "debt", "debt");
-        if (!result) return;
-        debts = result;
-        renderDebts();
-        renderTable();
-        setMessage(debtStatus, success);
-        notify(success);
-      } catch (error) {
-        if (epoch === storageEpoch) {
-          setMessage(debtStatus, `Não foi possível alterar o débito: ${error.message}`, true);
-          notify(`Não foi possível alterar o débito: ${error.message}`, true);
-        }
-      } finally {
-        save.disabled = false;
-        remove.disabled = false;
-      }
-    };
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const selectedType = type.value;
-      const selectedAmount = amount.value;
-      action((storage) => correctDebt(storage, debt.trackingNumber, selectedType, selectedAmount), "Débito corrigido.");
-    });
-    remove.addEventListener("click", () => {
-      if (window.confirm(`Remover o débito de ${debt.trackingNumber}?`)) {
-        action((storage) => removeDebt(storage, debt.trackingNumber), "Débito removido.");
-      }
-    });
-    item.append(title, meta, form);
+    const values = document.createElement("div");
+    values.className = "debt-entry-values";
+    values.append(debtText("span", "", DEBT_TYPES[debt.type]), debtText("strong", "", formatCents(debt.cents)));
+    item.append(title, meta, values);
     return item;
   }));
 }
@@ -832,11 +789,32 @@ debtManage.addEventListener("toggle", renderDebts);
 debtDialog.addEventListener("cancel", (event) => {
   if (debtSaving) event.preventDefault();
 });
+function updateDebtRegister() {
+  debtRegister.disabled = !debtDialog.open || !debtSelection.length || !debtReady || debtSaving || !debtConfirm.checked;
+}
+debtConfirm.addEventListener("change", updateDebtRegister);
+debtType.addEventListener("change", () => {
+  debtConfirm.checked = false;
+  updateDebtRegister();
+});
 debtOpen.addEventListener("click", () => {
   if (!selected.size || !debtReady || debtSaving) return;
-  $("#debt-dialog-selection").textContent = `${selected.size} mercadoria(s) selecionada(s).`;
+  debtSelection = records.filter((record) => selected.has(record.trackingNumber));
+  debtConfirm.checked = false;
+  $("#debt-dialog-selection").textContent = `${debtSelection.length} mercadoria(s) selecionada(s).`;
+  const known = new Set(debts.map((debt) => debt.trackingNumber));
+  $("#debt-preview").replaceChildren(...debtSelection.map((record) => {
+    const row = document.createElement("div");
+    row.className = "debt-preview-row";
+    const cents = amountInCents(getField(record, "value"));
+    const result = known.has(record.trackingNumber) ? "Já possui débito"
+      : cents === null ? "Valor inválido" : formatCents(cents);
+    row.append(debtText("span", "", record.trackingNumber), debtText("span", "", result));
+    return row;
+  }));
   setMessage(debtActionMessage, "");
   debtDialog.showModal();
+  updateDebtRegister();
 });
 debtRetry.addEventListener("click", async () => {
   if (cloudUser) {
@@ -859,8 +837,8 @@ debtRetry.addEventListener("click", async () => {
   }
 });
 debtRegister.addEventListener("click", async () => {
-  if (!selected.size || !debtReady || debtSaving) return;
-  const chosen = records.filter((record) => selected.has(record.trackingNumber));
+  if (!debtDialog.open || !debtSelection.length || !debtConfirm.checked || !debtReady || debtSaving) return;
+  const chosen = debtSelection;
   const date = localDate();
   const type = debtType.value;
   const epoch = storageEpoch;
@@ -868,11 +846,14 @@ debtRegister.addEventListener("click", async () => {
   debtRegister.disabled = true;
   debtOpen.disabled = true;
   debtClose.disabled = true;
+  debtConfirm.disabled = true;
+  debtType.disabled = true;
   setMessage(debtActionMessage, "Salvando débitos...");
   try {
     const result = await saveRecords((storage) => registerDebts(storage, chosen, type, date), "debt", "debt");
     if (!result) return;
     debts = result.debts;
+    debtConfirm.checked = false;
     debtPeriod.value = periodFor(date);
     renderDebts();
     renderTable();
@@ -887,8 +868,10 @@ debtRegister.addEventListener("click", async () => {
     if (epoch === storageEpoch) {
       debtSaving = false;
       debtClose.disabled = false;
+      debtConfirm.disabled = false;
+      debtType.disabled = false;
       debtOpen.disabled = !selected.size || !debtReady;
-      debtRegister.disabled = !selected.size || !debtReady;
+      updateDebtRegister();
     }
   }
 });
@@ -1055,7 +1038,7 @@ function renderTable() {
   tableBody.replaceChildren(fragment);
   selectionInfo.textContent = `${selected.size} selecionada${selected.size === 1 ? "" : "s"}`;
   debtOpen.disabled = !selected.size || !debtReady || debtSaving;
-  debtRegister.disabled = !selected.size || !debtReady || debtSaving;
+  updateDebtRegister();
   pageInfo.textContent = `Página ${currentPage + 1} de ${pageCount} · ${filtered.length} mercadorias`;
   previousPage.disabled = currentPage === 0;
   nextPage.disabled = currentPage >= pageCount - 1;
