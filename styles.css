@@ -74,18 +74,19 @@ button, select, summary, input[type="checkbox"] { cursor: pointer; }
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px 24px;
-  background: #ee4d2d;
-  box-shadow: 0 2px 10px rgb(238 77 45 / 35%);
-  color: #fff;
+  padding: 18px clamp(20px, 5vw, 72px);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
 }
 .brand { display: flex; align-items: center; gap: 12px; }
 .brand-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 11px; background: #fff; color: #ee4d2d; font-size: 1.35rem; box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
-.brand h1 { margin: 0; font-size: 1.3rem; letter-spacing: .04em; line-height: 1.1; }
-.brand p { margin: 2px 0 0; font-size: .62rem; font-weight: 700; letter-spacing: .12em; opacity: .9; }
+.brand .brand-icon { background: var(--orange); color: #fff; box-shadow: none; }
+.brand h1 { margin: 0; font-size: 1.15rem; letter-spacing: .04em; }
+.brand p { margin: 0; color: var(--muted); font-size: .6rem; font-weight: 700; letter-spacing: .1em; }
 .topbar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
-.sync-info { display: grid; gap: 2px; min-width: 0; color: #fff; text-align: right; font-size: .72rem; }
-.sync-info [data-state="error"] { font-weight: 700; }
+.sync-info { display: grid; gap: 2px; min-width: 0; color: var(--muted); text-align: right; font-size: .72rem; }
+.sync-info [data-state="error"] { color: var(--error); font-weight: 700; }
 .account-menu { position: relative; }
 .account-menu summary { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; list-style: none; }
 .account-menu summary::-webkit-details-marker { display: none; }
@@ -116,9 +117,6 @@ button, select, summary, input[type="checkbox"] { cursor: pointer; }
 .button-primary:not(:disabled):hover { background: var(--orange-hover); }
 .button-outline { border-color: var(--line); background: var(--panel); color: var(--ink); }
 .button-outline:not(:disabled):hover { border-color: var(--orange); color: var(--orange); }
-.button-light { border-color: rgb(255 255 255 / 55%); background: rgb(255 255 255 / 16%); color: #fff; }
-.button-light:hover { background: rgb(255 255 255 / 28%); }
-
 .page { width: 100%; padding: 22px 24px 50px; }
 .section-heading h2 { margin: 0; font-size: 1.3rem; letter-spacing: -.01em; }
 .eyebrow { margin: 0 0 4px; color: var(--orange); font-size: .68rem; font-weight: 800; letter-spacing: .1em; }
