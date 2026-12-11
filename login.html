@@ -7,8 +7,8 @@
     <title>Entrar — STUCK</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="./styles.css?v=2">
-    <link rel="stylesheet" href="./login.css?v=1">
-    <script type="module" src="./src/login.js?v=1"></script>
+    <link rel="stylesheet" href="./login.css?v=2">
+    <script type="module" src="./src/login.js?v=2"></script>
   </head>
   <body class="login-page">
     <header class="login-topbar">
@@ -37,6 +37,10 @@
           <button id="show-signup" class="login-tab" type="button" aria-pressed="false">Criar conta</button>
         </div>
         <form id="login-form" class="login-form">
+          <div id="signup-name-field" hidden>
+            <label for="login-name">Nome (opcional)</label>
+            <input id="login-name" type="text" autocomplete="name" maxlength="80" placeholder="Seu nome">
+          </div>
           <label for="login-email">E-mail</label>
           <input id="login-email" type="email" autocomplete="email" placeholder="voce@exemplo.com" required>
           <label for="login-password">Senha</label>

@@ -2,6 +2,7 @@ import { supabase, LOCAL_MODE_KEY } from "./client.js";
 
 const $ = (selector) => document.querySelector(selector);
 const form = $("#login-form");
+const name = $("#login-name");
 const email = $("#login-email");
 const password = $("#login-password");
 const submit = $("#login-submit");
@@ -22,6 +23,7 @@ function setMode(nextMode) {
   mode = nextMode;
   interacted = true;
   const signup = mode === "signup";
+  $("#signup-name-field").hidden = !signup;
   loginTab.setAttribute("aria-pressed", String(!signup));
   signupTab.setAttribute("aria-pressed", String(signup));
   $("#form-title").textContent = signup ? "Crie sua conta" : "Acesse sua conta";
@@ -73,7 +75,10 @@ form.addEventListener("submit", async (event) => {
     const result = mode === "signup"
       ? await withTimeout(supabase.auth.signUp({
         ...credentials,
-        options: { emailRedirectTo: new URL(".", window.location.href).href },
+        options: {
+          emailRedirectTo: new URL(".", window.location.href).href,
+          data: { display_name: name.value.trim() },
+        },
       }))
       : await withTimeout(supabase.auth.signInWithPassword(credentials));
     if (result.error) throw result.error;

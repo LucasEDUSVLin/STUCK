@@ -83,6 +83,19 @@ button, select, summary, input[type="checkbox"] { cursor: pointer; }
 .brand-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 11px; background: #fff; color: #ee4d2d; font-size: 1.35rem; box-shadow: 0 2px 6px rgb(0 0 0 / 18%); }
 .brand h1 { margin: 0; font-size: 1.3rem; letter-spacing: .04em; line-height: 1.1; }
 .brand p { margin: 2px 0 0; font-size: .62rem; font-weight: 700; letter-spacing: .12em; opacity: .9; }
+.topbar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
+.sync-info { display: grid; gap: 2px; min-width: 0; color: #fff; text-align: right; font-size: .72rem; }
+.sync-info [data-state="error"] { font-weight: 700; }
+.account-menu { position: relative; }
+.account-menu summary { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; list-style: none; }
+.account-menu summary::-webkit-details-marker { display: none; }
+.account-dropdown { position: absolute; z-index: 25; top: calc(100% + 8px); right: 0; width: min(300px, calc(100vw - 24px)); padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
+.account-dropdown .note { margin: 0 0 12px; overflow-wrap: anywhere; }
+.account-dropdown form { display: grid; gap: 8px; }
+.account-dropdown label { font-size: .8rem; font-weight: 700; }
+.account-dropdown input { width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+.account-dropdown .message { margin-bottom: 10px; }
+.topbar-actions a.button { text-decoration: none; }
 
 .button {
   display: inline-flex;
@@ -107,14 +120,9 @@ button, select, summary, input[type="checkbox"] { cursor: pointer; }
 .button-light:hover { background: rgb(255 255 255 / 28%); }
 
 .page { width: 100%; padding: 22px 24px 50px; }
-.heading { margin: 0 0 18px; }
-.heading h2, .section-heading h2 { margin: 0; font-size: 1.3rem; letter-spacing: -.01em; }
-.heading p:not(.eyebrow) { margin: 5px 0 0; color: var(--muted); font-size: .86rem; }
+.section-heading h2 { margin: 0; font-size: 1.3rem; letter-spacing: -.01em; }
 .eyebrow { margin: 0 0 4px; color: var(--orange); font-size: .68rem; font-weight: 800; letter-spacing: .1em; }
 .panel { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); }
-.account-panel { margin-bottom: 18px; padding: 18px; }
-.account-panel h2 { margin: 0; font-size: .95rem; }
-.account-panel a.button { text-decoration: none; }
 .startup-message { margin: 40px auto; padding: 0 20px; color: var(--muted); text-align: center; }
 .startup-message a { color: var(--orange); }
 .note { margin: 8px 0 0; color: var(--muted); font-size: .76rem; line-height: 1.5; }
@@ -230,7 +238,14 @@ tbody tr:not([data-color=""]) .chip { background: rgb(255 255 255 / 70%); color:
 [hidden] { display: none !important; }
 
 @media (max-width: 700px) {
-  .topbar { padding: 10px 12px; }
+  .topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 10px; padding: 10px 12px; }
+  .topbar-actions { display: contents; }
+  .brand { grid-area: 1 / 1; }
+  .account-menu, #account-local { grid-area: 1 / 2; }
+  .account-menu summary { max-width: min(130px, 32vw); }
+  .account-dropdown { position: fixed; top: 58px; right: 12px; }
+  #theme-button { grid-area: 1 / 3; }
+  .sync-info { grid-area: 2 / 1 / 3 / 4; display: flex; flex-wrap: wrap; gap: 2px 12px; text-align: left; }
   .page { padding: 15px 10px 40px; }
   .file-grid { grid-template-columns: 1fr; }
   .section-heading { align-items: flex-start; flex-direction: column; }

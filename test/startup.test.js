@@ -31,7 +31,6 @@ test("session routing and cloud startup do not wait for local database", async (
         if (!elements.has(selector)) {
           const element = new Element();
           if (selector === "#dashboard" || selector === "#dashboard-header") element.hidden = true;
-          if (selector === "#account-migrate") element.disabled = true;
           elements.set(selector, element);
         }
         return elements.get(selector);
@@ -42,6 +41,7 @@ test("session routing and cloud startup do not wait for local database", async (
     globalThis.window = {
       indexedDB: { open: () => ({}) },
       localStorage: { getItem: () => null, setItem() {} },
+      setInterval() {},
       sessionStorage: { getItem: () => null, removeItem() {} },
       location: { replace: (value) => { destination = value; } },
     };
@@ -71,10 +71,9 @@ test("session routing and cloud startup do not wait for local database", async (
       data: { session: { user: { id: "user", email: "user@example.test" } } }, error: null,
     });
     await import("../src/app.js?startup=cloud");
-    await waitFor(() => elements.get("#account-message").textContent?.includes("Conectado:"));
+    await waitFor(() => elements.get("#account-message").textContent?.includes("confirmados"));
     assert.equal(elements.get("#dashboard").hidden, false);
     assert.equal(elements.get("#analyst-file").disabled, false);
-    assert.equal(elements.get("#account-migrate").disabled, true);
   } finally {
     if (client) await client.supabase.auth.dispose();
     delete globalThis.window;

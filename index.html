@@ -7,8 +7,8 @@
     <title>STUCK — Mercadorias paradas</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <meta name="theme-color" content="#ee4d2d">
-    <link rel="stylesheet" href="./styles.css?v=3">
-    <script type="module" src="./src/app.js?v=3"></script>
+    <link rel="stylesheet" href="./styles.css?v=4">
+    <script type="module" src="./src/app.js?v=4"></script>
   </head>
   <body>
     <div id="notification" class="notification" hidden>
@@ -18,23 +18,30 @@
     </div>
     <header id="dashboard-header" class="topbar" hidden>
       <div class="brand"><span class="brand-icon" aria-hidden="true"><span class="i i-package"></span></span><div><h1>STUCK</h1><p>GESTÃO DE MERCADORIAS</p></div></div>
-      <button id="theme-button" class="button button-light" type="button" aria-label="Ativar tema escuro"><span class="i i-moon" aria-hidden="true"></span><span class="label">Modo escuro</span></button>
+      <div class="topbar-actions">
+        <div class="sync-info">
+          <span id="account-message" role="status" aria-live="polite">Carregando histórico...</span>
+          <span id="last-import">Última atualização: não identificada</span>
+        </div>
+        <details id="account-active" class="account-menu" hidden>
+          <summary id="account-name" class="button button-light">Conta</summary>
+          <div class="account-dropdown">
+            <p id="account-email" class="note"></p>
+            <form id="account-name-form">
+              <label for="account-name-input">Nome</label>
+              <input id="account-name-input" type="text" maxlength="80" autocomplete="name" required>
+              <button id="account-name-save" class="button button-primary" type="submit">Salvar nome</button>
+            </form>
+            <p id="profile-message" class="message" role="status" aria-live="polite"></p>
+            <button id="account-signout" class="button button-outline" type="button">Sair</button>
+          </div>
+        </details>
+        <a id="account-local" class="button button-light" href="./login.html" hidden>Entrar</a>
+        <button id="theme-button" class="button button-light" type="button" aria-label="Ativar tema escuro"><span class="i i-moon" aria-hidden="true"></span><span class="label">Modo escuro</span></button>
+      </div>
     </header>
     <p id="startup-message" class="startup-message" role="status"><span id="startup-status">Abrindo o STUCK...</span> <a href="./login.html">Ir para o login</a></p>
     <main id="dashboard" class="page" hidden>
-      <div class="heading"><p class="eyebrow">PAINEL DE OPERAÇÕES</p><h2>Histórico de mercadorias</h2><p>Importe a Base e a exportação do SPX: o cruzamento é automático.</p></div>
-
-      <section class="panel account-panel" aria-labelledby="account-title">
-        <h2 id="account-title">Sua conta</h2>
-        <div id="account-local" class="actions" hidden><a class="button button-outline" href="./login.html">Entrar ou criar conta</a></div>
-        <div id="account-active" class="actions" hidden>
-          <button id="account-refresh" class="button button-outline" type="button">Atualizar histórico</button>
-          <button id="account-migrate" class="button button-outline" type="button" disabled>Copiar histórico deste navegador para a conta</button>
-          <button id="account-signout" class="button button-outline" type="button">Sair</button>
-        </div>
-        <p id="account-message" class="message" role="status" aria-live="polite">Histórico local neste navegador.</p>
-      </section>
-
       <details class="panel imports" id="imports" open>
         <summary>
           <span class="summary-title"><span class="section-icon" aria-hidden="true"><span class="i i-upload"></span></span><span><strong>Importar e atualizar arquivos</strong><small>Base + exportação do SPX</small></span></span>
@@ -86,7 +93,7 @@
           <button id="next-page" class="button button-outline" type="button">Próxima</button>
         </div>
         <p class="note table-note">Use <strong>Detalhes</strong> em cada BR para ver todos os campos usados. A BR permanece fixa ao rolar a tabela. A seleção é feita por página e vale apenas durante esta sessão. O CSV inclui todas as mercadorias, mesmo com filtro ativo.</p>
-        <p class="note">Sem login, histórico e cores ficam neste navegador e podem ser acessados por outras pessoas que o utilizem. Ao entrar, são exibidos os dados da conta; copie o histórico local somente se ele for seu.</p>
+        <p class="note">Sem login, histórico e cores ficam neste navegador e podem ser acessados por outras pessoas que o utilizem. Ao entrar, são exibidos apenas os dados da conta.</p>
         <p id="legacy-notice" class="note" hidden>Os registros anteriores de tratamento continuam salvos neste navegador, mas não aparecem nesta tela. <button id="legacy-download" class="text-button" type="button">Baixar cópia dos registros anteriores</button></p>
       </section>
     </main>

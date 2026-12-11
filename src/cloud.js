@@ -1,7 +1,4 @@
 import { loadMerchandise } from "./merchandise.js";
-import { visibleEntries } from "./analysis.js";
-
-const KEY = "stuck-merchandise-v1";
 
 function memoryStorage(records) {
   let value = JSON.stringify(records);
@@ -46,16 +43,4 @@ export async function updateCloud(client, userId, operation) {
     if (data) return result;
   }
   throw new Error("O histórico foi alterado em outro dispositivo. Tente novamente.");
-}
-
-export function mergeLocalRecords(storage, localRecords) {
-  const cloudRecords = loadMerchandise(storage);
-  const known = new Set(cloudRecords.map((record) => record.trackingNumber));
-  const missing = localRecords.filter((record) => !known.has(record.trackingNumber)).map((record) => {
-    const entries = visibleEntries(record);
-    return { ...record, headers: entries.map(([header]) => header), values: entries.map(([, value]) => value) };
-  });
-  const merged = [...cloudRecords, ...missing];
-  storage.setItem(KEY, JSON.stringify(merged));
-  return merged;
 }

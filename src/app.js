@@ -3,7 +3,7 @@ import { loadHistory } from "./history.js";
 import { COLORS, loadMerchandise, saveColor, saveImport, tableData } from "./merchandise.js";
 import { initializeStorage, updateStorage } from "./storage.js";
 import { displayValue, filterRecords, formatCurrency, getField, stationDays, summarize, trimBase, uniqueValues, visibleEntries } from "./analysis.js?v=3";
-import { mergeLocalRecords, readCloud, updateCloud } from "./cloud.js";
+import { readCloud, updateCloud } from "./cloud.js";
 import { supabase, LOCAL_MODE_KEY } from "./client.js";
 
 export { supabase } from "./client.js";
@@ -35,9 +35,12 @@ const detailFields = $("#detail-fields");
 const accountActive = $("#account-active");
 const accountLocal = $("#account-local");
 const accountMessage = $("#account-message");
-const accountRefresh = $("#account-refresh");
-const accountMigrate = $("#account-migrate");
+const lastImport = $("#last-import");
 const accountSignout = $("#account-signout");
+const accountName = $("#account-name");
+const accountNameInput = $("#account-name-input");
+const accountNameSave = $("#account-name-save");
+const profileMessage = $("#profile-message");
 const notification = $("#notification");
 const notificationMessage = $("#notification-message");
 const notificationIcon = $("#notification > .i");
@@ -63,6 +66,9 @@ let storageEpoch = 0;
 let dataVersion = 0;
 let refreshSequence = 0;
 let writeQueue = Promise.resolve();
+let pendingWrites = 0;
+const failedWrites = new Set();
+let cloudReadError = "";
 
 function dismissNotification() {
   clearTimeout(notificationTimer);
@@ -81,10 +87,52 @@ function notify(text, isError = false) {
 
 $("#notification-dismiss").addEventListener("click", dismissNotification);
 
-function saveRecords(operation) {
+function renderSyncStatus() {
+  accountSignout.disabled = pendingWrites > 0 || !analysisSpinner.hidden;
+  let text;
+  let error = false;
+  if (pendingWrites) {
+    text = cloudUser ? "Salvando no banco de dados..." : "Salvando neste navegador...";
+  } else if (!analysisSpinner.hidden) {
+    text = "Processando atualização...";
+  } else if (failedWrites.size) {
+    text = "Uma alteração não teve o salvamento confirmado. Confira o aviso e tente novamente.";
+    error = true;
+  } else if (cloudReadError) {
+    text = `Não foi possível verificar a nuvem: ${cloudReadError}`;
+    error = true;
+  } else if (cloudUser) {
+    text = cloudReady ? "Dados confirmados no banco de dados" : "Carregando histórico da conta...";
+  } else {
+    text = database ? "Salvo somente neste navegador" : "Histórico local indisponível";
+    error = !database;
+  }
+  accountMessage.textContent = text;
+  accountMessage.dataset.state = error ? "error" : "normal";
+}
+
+function updateLastImport() {
+  const times = records.filter((record) => record.headers.includes("Resultado da conciliação"))
+    .map((record) => Date.parse(record.updatedAt)).filter(Number.isFinite);
+  lastImport.textContent = times.length
+    ? `Última atualização dos arquivos: ${new Date(times.reduce((latest, time) => Math.max(latest, time))).toLocaleString("pt-BR")}`
+    : "Última atualização dos arquivos: não identificada";
+}
+
+function setAccountUser(user) {
+  cloudUser = user;
+  const name = typeof user.user_metadata?.display_name === "string" ? user.user_metadata.display_name.trim() : "";
+  accountName.textContent = name || user.email || "Conta";
+  accountNameInput.value = name;
+  $("#account-email").textContent = user.email || "";
+}
+
+function saveRecords(operation, key) {
   const epoch = storageEpoch;
   const user = cloudUser;
   dataVersion += 1;
+  pendingWrites += 1;
+  renderSyncStatus();
   const write = writeQueue.then(async () => {
     if (epoch !== storageEpoch) return null;
     if (user) {
@@ -94,7 +142,22 @@ function saveRecords(operation) {
     return updateStorage(database, operation);
   });
   writeQueue = write.catch(() => {});
-  return write.then((result) => epoch === storageEpoch ? result : null);
+  return write.then((result) => {
+    if (epoch !== storageEpoch) return null;
+    if (result !== null) {
+      failedWrites.delete(key);
+      cloudReadError = "";
+    }
+    return result;
+  }, (error) => {
+    if (epoch === storageEpoch) failedWrites.add(key);
+    throw error;
+  }).finally(() => {
+    if (epoch === storageEpoch) {
+      pendingWrites -= 1;
+      renderSyncStatus();
+    }
+  });
 }
 
 function displayRecords(nextRecords, resetSelection = false) {
@@ -122,11 +185,15 @@ async function refreshCloud() {
     const nextRecords = await readCloud(supabase, user.id);
     if (epoch !== storageEpoch || version !== dataVersion || sequence !== refreshSequence) return;
     cloudReady = true;
+    cloudReadError = "";
     displayRecords(nextRecords);
-    setMessage(accountMessage, `Conectado: ${user.email}. Histórico salvo na nuvem.`);
+    renderSyncStatus();
     if (analysisWaiting && analystInput.files.length && spxInput.files.length && previewBRs.length && !spxInput.disabled) analyzeFiles();
   } catch (error) {
-    if (epoch === storageEpoch && sequence === refreshSequence) setMessage(accountMessage, error.message, true);
+    if (epoch === storageEpoch && sequence === refreshSequence) {
+      cloudReadError = error.message;
+      renderSyncStatus();
+    }
   }
 }
 
@@ -134,20 +201,28 @@ async function activateCloud(user) {
   if (cloudUser?.id === user.id) return;
   dismissNotification();
   storageEpoch += 1;
-  cloudUser = user;
+  pendingWrites = 0;
+  failedWrites.clear();
+  cloudReadError = "";
+  setAccountUser(user);
   cloudReady = false;
   clearFiles();
   displayRecords([], true);
   setMessage(historyMessage, "");
   accountLocal.hidden = true;
   accountActive.hidden = false;
-  setMessage(accountMessage, "Carregando o histórico da conta...");
+  accountActive.open = false;
+  setMessage(profileMessage, "");
+  renderSyncStatus();
   await refreshCloud();
 }
 
 async function activateLocal() {
   dismissNotification();
   const epoch = ++storageEpoch;
+  pendingWrites = 0;
+  failedWrites.clear();
+  cloudReadError = "";
   cloudUser = null;
   cloudReady = false;
   clearFiles();
@@ -158,10 +233,9 @@ async function activateLocal() {
   const localRecords = database ? await updateStorage(database, loadMerchandise) : [];
   if (epoch !== storageEpoch) return;
   displayRecords(localRecords);
-  setMessage(accountMessage, "Histórico local neste navegador.");
+  renderSyncStatus();
 }
 
-accountRefresh.addEventListener("click", refreshCloud);
 accountSignout.addEventListener("click", async () => {
   try {
     const { error } = await supabase.auth.signOut({ scope: "local" });
@@ -169,31 +243,36 @@ accountSignout.addEventListener("click", async () => {
     window.sessionStorage.removeItem(LOCAL_MODE_KEY);
     window.location.replace("./login.html");
   } catch (error) {
-    setMessage(accountMessage, `Não foi possível sair: ${error.message}`, true);
+    setMessage(profileMessage, `Não foi possível sair: ${error.message}`, true);
   }
 });
-accountMigrate.addEventListener("click", async () => {
-  if (!cloudUser || !database || !cloudReady) return;
-  if (!window.confirm("Copiar para sua conta as mercadorias deste navegador que ainda não existem na nuvem? Dados locais podem pertencer a outra pessoa que usou este navegador. Confira antes de continuar. Os dados locais não serão apagados.")) return;
+$("#account-name-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = accountNameInput.value.trim();
+  if (!cloudUser || !name) {
+    setMessage(profileMessage, "Informe seu nome.", true);
+    return;
+  }
   const epoch = storageEpoch;
+  const userId = cloudUser.id;
+  accountNameSave.disabled = true;
+  setMessage(profileMessage, "Salvando nome...");
   try {
-    const localRecords = await updateStorage(database, loadMerchandise);
+    const { data, error } = await supabase.auth.updateUser({ data: { display_name: name } });
+    if (error) throw error;
     if (epoch !== storageEpoch) return;
-    const result = await saveRecords((storage) => mergeLocalRecords(storage, localRecords));
-    if (!result) return;
-    displayRecords(result);
-    setMessage(accountMessage, "Histórico local copiado para a conta. Os registros já existentes na nuvem foram preservados.");
-    notify("Histórico local copiado para a conta.");
+    if (!data.user || data.user.id !== userId) throw new Error("A conta retornada não corresponde à conta atual.");
+    setAccountUser(data.user);
+    setMessage(profileMessage, "Nome salvo.");
   } catch (error) {
-    if (epoch === storageEpoch) {
-      setMessage(accountMessage, `Não foi possível copiar o histórico: ${error.message}`, true);
-      notify(`Não foi possível copiar o histórico: ${error.message}`, true);
-    }
+    if (epoch === storageEpoch) setMessage(profileMessage, `Não foi possível salvar o nome: ${error.message}`, true);
+  } finally {
+    accountNameSave.disabled = false;
   }
 });
 
 supabase.auth.onAuthStateChange((event, session) => {
-  if (event === "SIGNED_OUT" || event === "SIGNED_IN") {
+  if (event === "SIGNED_OUT" || event === "SIGNED_IN" || event === "USER_UPDATED") {
     setTimeout(() => {
       if (event === "SIGNED_OUT" && cloudUser) {
         dismissNotification();
@@ -206,7 +285,12 @@ supabase.auth.onAuthStateChange((event, session) => {
         window.location.replace("./login.html");
       } else if (event === "SIGNED_IN" && session?.user && cloudUser?.id !== session.user.id &&
           window.sessionStorage.getItem(LOCAL_MODE_KEY) !== "1") {
-        activateCloud(session.user).catch((error) => setMessage(accountMessage, `Não foi possível carregar a conta: ${error.message}`, true));
+        activateCloud(session.user).catch((error) => {
+          cloudReadError = error.message;
+          renderSyncStatus();
+        });
+      } else if (event === "USER_UPDATED" && session?.user?.id === cloudUser?.id) {
+        setAccountUser(session.user);
       }
     }, 0);
   }
@@ -215,9 +299,13 @@ supabase.auth.onAuthStateChange((event, session) => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && cloudUser) refreshCloud();
 });
+window.setInterval(() => {
+  if (document.visibilityState === "visible" && cloudUser) refreshCloud();
+}, 60 * 60 * 1000);
 
 function setAnalyzing(isAnalyzing) {
   analysisSpinner.hidden = !isAnalyzing;
+  renderSyncStatus();
 }
 
 async function readPreviewBRs() {
@@ -385,6 +473,7 @@ function currentFilters() {
 }
 
 function renderTable() {
+  updateLastImport();
   const now = new Date();
   const filtered = filterRecords(records, { ...currentFilters(), now });
   renderSummary(filtered, now);
@@ -483,7 +572,7 @@ function renderTable() {
       color.disabled = true;
       const epoch = storageEpoch;
       try {
-        const saved = await saveRecords((storage) => saveColor(storage, record.trackingNumber, color.value));
+        const saved = await saveRecords((storage) => saveColor(storage, record.trackingNumber, color.value), `color:${record.trackingNumber}`);
         if (!saved) return;
         records = saved;
         setMessage(historyMessage, cloudUser ? "Cor salva na nuvem." : "Cor salva neste navegador.");
@@ -574,7 +663,7 @@ async function analyzeFiles() {
     const saved = await saveRecords((storage) => {
       if (version !== analysisVersion) return null;
       return saveImport(storage, result, trackingIndex);
-    });
+    }, "import");
     if (version !== analysisVersion || !saved) return;
     records = saved;
     updateFilterOptions();
@@ -585,6 +674,7 @@ async function analyzeFiles() {
     notify(`Cruzamento concluído: ${result.summary.matched} de ${result.summary.previewCount} BRs encontradas no SPX.`);
   } catch (error) {
     if (version !== analysisVersion) return;
+    failedWrites.add("import");
     setMessage(message, `Não foi possível atualizar o histórico: ${error.message}`, true);
     notify(`Não foi possível atualizar o histórico: ${error.message}`, true);
   } finally {
@@ -699,7 +789,6 @@ async function initialize() {
     try {
       const initialized = await initializeStorage(window.indexedDB, window.localStorage);
       database = initialized.db;
-      accountMigrate.disabled = false;
       try {
         $("#legacy-notice").hidden = loadHistory(window.localStorage).length === 0;
       } catch (error) {
@@ -723,7 +812,7 @@ async function initialize() {
       if (epoch !== storageEpoch) return;
       if (localRecords) displayRecords(localRecords);
       accountLocal.hidden = false;
-      setMessage(accountMessage, "Histórico local neste navegador.");
+      renderSyncStatus();
       analystInput.disabled = !database;
     } else if (data.session?.user) {
       $("#dashboard").hidden = false;

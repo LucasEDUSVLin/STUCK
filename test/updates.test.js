@@ -62,6 +62,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
   } });
   globalThis.document = {
     documentElement: { dataset: {} },
+    visibilityState: "visible",
     addEventListener() {},
     querySelector(selector) {
       if (!elements.has(selector)) {
@@ -77,6 +78,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
   };
   const saved = new Map();
   const sessionValues = new Map([["stuck-local-mode", "1"]]);
+  let hourlyCheck;
   globalThis.window = {
     indexedDB: new IDBFactory(),
     sessionStorage: {
@@ -84,6 +86,10 @@ test("replacing files recalculates the result and ignores outdated reads", async
       removeItem: (key) => sessionValues.delete(key),
     },
     location: { replace() {} },
+    setInterval(callback, delay) {
+      assert.equal(delay, 60 * 60 * 1000);
+      hourlyCheck = callback;
+    },
     localStorage: {
       getItem: (key) => saved.get(key) ?? null,
       setItem: (key, value) => saved.set(key, value),
@@ -176,6 +182,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     assert.equal(element("analysis-spinner").hidden, true);
     assert.match(element("message").textContent, /SLS Tracking Number/);
     assert.match(element("notification-message").textContent, /Não foi possível atualizar/);
+    assert.match(element("account-message").textContent, /não teve o salvamento confirmado/);
     assert.equal(rowValues(1)[5], "Não informado");
     select("spx-file", file("SLS Tracking Number,Status\nBR2,Delivered\n"));
     await waitFor(() => rowValues(1)?.[5] === "Delivered");
@@ -237,23 +244,77 @@ test("replacing files recalculates the result and ignores outdated reads", async
     const cloud = fakeCloud();
     app.supabase.from = cloud.from;
     app.supabase.auth.signOut = async () => { authListener("SIGNED_OUT", null); return { error: null }; };
-    window.confirm = () => true;
     sessionValues.delete("stuck-local-mode");
     authListener("SIGNED_IN", { user: { id: "first@example.test", email: "first@example.test" } });
-    await waitFor(() => !element("account-active").hidden && element("account-message").textContent.includes("Conectado:"));
+    await waitFor(() => !element("account-active").hidden && element("account-message").textContent.includes("confirmados"));
     assert.match(element("page-info").textContent, /0 mercadorias/);
     assert.equal(cloud.rows.size, 0);
-    await element("account-migrate").dispatch("click");
-    assert.equal(cloud.rows.get("first@example.test").records.length, 103);
-    assert.match(element("page-info").textContent, /103 mercadorias/);
+    assert.equal(element("account-name").textContent, "first@example.test");
+    app.supabase.auth.updateUser = async () => ({ data: null, error: new Error("falha ao salvar nome") });
+    element("account-name-input").value = "Pessoa Teste";
+    await element("account-name-form").dispatch("submit");
+    assert.match(element("profile-message").textContent, /falha ao salvar nome/);
+    assert.equal(element("account-name").textContent, "first@example.test");
+    app.supabase.auth.updateUser = async ({ data }) => ({
+      data: { user: { id: "first@example.test", email: "first@example.test", user_metadata: data } }, error: null,
+    });
+    element("account-name-input").value = "Pessoa Teste";
+    await element("account-name-form").dispatch("submit");
+    assert.equal(element("account-name").textContent, "Pessoa Teste");
+    assert.equal(element("profile-message").textContent, "Nome salvo.");
+
+    let releaseWrite;
+    cloud.beforeWrite = () => new Promise((resolve) => { releaseWrite = resolve; });
+    select("analyst-file", file("TN\nBR_CLOUD\n"));
+    await waitFor(() => !element("spx-file").disabled);
+    select("spx-file", file("SLS Tracking Number,Status\nBR_CLOUD,Delivered\n"));
+    await waitFor(() => releaseWrite);
+    assert.match(element("account-message").textContent, /Salvando no banco/);
+    assert.equal(element("account-signout").disabled, true);
+    assert.equal(cloud.rows.size, 0);
+    cloud.beforeWrite = null;
+    releaseWrite();
+    await waitFor(() => element("account-message").textContent.includes("confirmados") && cloud.rows.has("first@example.test"));
+    assert.equal(element("account-signout").disabled, false);
+    await waitFor(() => trackingNumber() === "BR_CLOUD");
+    assert.equal(cloud.rows.get("first@example.test").records.length, 1);
+    assert.doesNotMatch(element("last-import").textContent, /não identificada/);
+    let color = element("table-body").children[0].children[0].children[2].children[0];
+    cloud.failWrites = true;
+    color.value = "red";
+    await color.dispatch("change");
+    assert.match(element("account-message").textContent, /não teve o salvamento confirmado/);
+    assert.equal(cloud.rows.get("first@example.test").records[0].color, "");
+    hourlyCheck();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.match(element("account-message").textContent, /não teve o salvamento confirmado/);
+    cloud.failWrites = false;
+    color = element("table-body").children[0].children[0].children[2].children[0];
+    color.value = "red";
+    await color.dispatch("change");
+    assert.equal(cloud.rows.get("first@example.test").records[0].color, "red");
+    assert.match(element("account-message").textContent, /confirmados/);
+    cloud.failReads = true;
+    document.visibilityState = "hidden";
+    hourlyCheck();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.match(element("account-message").textContent, /confirmados/);
+    document.visibilityState = "visible";
+    hourlyCheck();
+    await waitFor(() => element("account-message").textContent.includes("falha de leitura"));
+    cloud.failReads = false;
+    hourlyCheck();
+    await waitFor(() => element("account-message").textContent.includes("confirmados"));
     const checkbox = element("table-body").children[0].children[0].children[0].children[0];
     checkbox.checked = true;
     checkbox.dispatch("change");
-    await element("account-refresh").dispatch("click");
+    hourlyCheck();
+    await new Promise((resolve) => setTimeout(resolve, 20));
     assert.match(element("selection-info").textContent, /1 selecionada/);
     authListener("SIGNED_IN", { user: { id: "second@example.test", email: "second@example.test" } });
-    await waitFor(() => element("account-message").textContent.includes("second@example.test"));
+    await waitFor(() => element("account-name").textContent === "second@example.test" && element("account-message").textContent.includes("confirmados"));
     assert.match(element("page-info").textContent, /0 mercadorias/);
+    assert.match(element("last-import").textContent, /não identificada/);
     assert.equal(element("notification").hidden, true);
     assert.equal(cloud.rows.has("second@example.test"), false);
     await element("account-signout").dispatch("click");
