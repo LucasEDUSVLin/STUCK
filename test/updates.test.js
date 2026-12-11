@@ -290,7 +290,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
 
     let releaseWrite;
     cloud.beforeWrite = () => new Promise((resolve) => { releaseWrite = resolve; });
-    select("analyst-file", file("TN\nBR_CLOUD\n"));
+    select("analyst-file", file("TN,Valor\nBR_CLOUD,10.50\n"));
     await waitFor(() => !element("spx-file").disabled);
     select("spx-file", file("SLS Tracking Number,Status\nBR_CLOUD,Delivered\n"));
     await waitFor(() => releaseWrite);
@@ -333,6 +333,14 @@ test("replacing files recalculates the result and ignores outdated reads", async
     const checkbox = element("table-body").children[0].children[0].children[0].children[0];
     checkbox.checked = true;
     checkbox.dispatch("change");
+    element("debt-type").value = "base";
+    await element("debt-register").dispatch("click");
+    assert.equal(cloud.debtRows.get("first@example.test").records[0].cents, 1050);
+    assert.equal(cloud.debtRows.get("first@example.test").records[0].type, "base");
+    assert.match(element("debt-action-message").textContent, /1 débito/);
+    select("analyst-file", file("TN,Valor\nBR_CLOUD,50.00\n"));
+    await waitFor(() => cloud.rows.get("first@example.test").records[0].values.includes("50.00"));
+    assert.equal(cloud.debtRows.get("first@example.test").records[0].cents, 1050);
     hourlyCheck();
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.match(element("selection-info").textContent, /1 selecionada/);
@@ -351,6 +359,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     assert.match(element("last-import").textContent, /não identificada/);
     assert.equal(element("notification").hidden, true);
     assert.equal(cloud.rows.has("second@example.test"), false);
+    assert.equal(cloud.debtRows.has("second@example.test"), false);
     await element("account-signout").dispatch("click");
     await waitFor(() => element("dashboard").hidden);
     assert.match(element("page-info").textContent, /0 mercadorias/);

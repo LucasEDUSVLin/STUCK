@@ -1,8 +1,10 @@
 export function fakeCloud() {
   const rows = new Map();
+  const debtRows = new Map();
   const photos = new Map();
   const client = {
     rows,
+    debtRows,
     photos,
     failReads: false,
     failWrites: false,
@@ -32,7 +34,8 @@ export function fakeCloud() {
         };
       },
     },
-    from() {
+    from(table) {
+      const rows = table === "stuck_debts" ? debtRows : client.rows;
       return {
         select() {
           let id;

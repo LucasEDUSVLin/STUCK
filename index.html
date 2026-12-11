@@ -7,8 +7,8 @@
     <title>STUCK — Mercadorias paradas</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <meta name="theme-color" content="#ee4d2d">
-    <link rel="stylesheet" href="./styles.css?v=7">
-    <script type="module" src="./src/app.js?v=7"></script>
+    <link rel="stylesheet" href="./styles.css?v=8">
+    <script type="module" src="./src/app.js?v=8"></script>
   </head>
   <body>
     <div id="notification" class="notification" hidden>
@@ -101,6 +101,12 @@
           <label class="search-label" for="search"><span class="search-box"><span class="i i-search" aria-hidden="true"></span><input id="search" class="search" type="search" aria-label="Buscar mercadorias" placeholder="Buscar Mercadorias..."></span></label>
           <div class="selection-info" id="selection-info" aria-live="polite">0 selecionadas</div>
         </div>
+        <div class="debt-actions">
+          <label for="debt-type">Registrar selecionadas como</label>
+          <select id="debt-type" class="filter-control"><option value="base">Débito Base</option><option value="courier">Débito Entregador</option></select>
+          <button id="debt-register" class="button button-primary" type="button" disabled>Registrar débitos</button>
+        </div>
+        <p id="debt-action-message" class="message" role="status" aria-live="polite"></p>
         <p id="history-message" class="message" role="status" aria-live="polite"></p>
         <div class="table-wrap"><table><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>
         <div class="pagination" aria-label="Paginação do histórico">
@@ -111,6 +117,24 @@
         <p class="note table-note">Use <strong>Detalhes</strong> em cada BR para ver todos os campos usados. A BR permanece fixa ao rolar a tabela. A seleção é feita por página e vale apenas durante esta sessão.</p>
         <p class="note">Sem login, histórico e cores ficam neste navegador e podem ser acessados por outras pessoas que o utilizem. Ao entrar, são exibidos apenas os dados da conta.</p>
         <p id="legacy-notice" class="note" hidden>Os registros anteriores de tratamento continuam salvos neste navegador, mas não aparecem nesta tela. <button id="legacy-download" class="text-button" type="button">Baixar cópia dos registros anteriores</button></p>
+      </section>
+      <section class="panel debt-panel" aria-labelledby="debts-title">
+        <div class="debt-heading">
+          <div><p class="eyebrow">ACOMPANHAMENTO</p><h2 id="debts-title">Débitos por quinzena</h2></div>
+          <label for="debt-period">Quinzena<select id="debt-period" class="filter-control"></select></label>
+        </div>
+        <p id="debt-status" class="message" role="status" aria-live="polite">Carregando débitos...</p>
+        <button id="debt-retry" class="button button-outline" type="button" hidden>Tentar carregar novamente</button>
+        <div id="debt-content" hidden>
+          <div id="debt-summary" class="debt-summary"></div>
+          <div class="debt-charts">
+            <section><h3>Por tipo</h3><div id="debt-chart"></div></section>
+            <section><h3>Últimas quinzenas com débitos</h3><div id="debt-trend"></div></section>
+          </div>
+          <h3>Débitos da quinzena</h3>
+          <p class="note">O valor é registrado a partir da BASE e não muda em novas importações. Correções mantêm a data original.</p>
+          <div id="debt-list" class="debt-list"></div>
+        </div>
       </section>
     </main>
     <dialog id="merchandise-dialog" class="merchandise-dialog" aria-labelledby="detail-title">

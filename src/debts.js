@@ -1,0 +1,95 @@
+import { getField } from "./analysis.js?v=5";
+
+export const DEBT_KEY = "stuck-debts-v1";
+export const DEBT_TYPES = { base: "Débito Base", courier: "Débito Entregador" };
+
+export function amountInCents(value) {
+  const cleaned = value.trim().replace(/^R\$\s*/i, "");
+  const pattern = cleaned.includes(",")
+    ? /^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}$/
+    : /^\d+(?:\.\d{1,2})?$/;
+  if (!pattern.test(cleaned)) return null;
+  const normalized = cleaned.includes(",") ? cleaned.replace(/\./g, "").replace(",", ".") : cleaned;
+  const [whole, fraction = ""] = normalized.split(".");
+  const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+  return cents > 0n && cents <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(cents) : null;
+}
+
+function validDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+export function localDate(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+export function periodFor(date) {
+  if (!validDate(date)) throw new Error("Data do débito inválida.");
+  return `${date.slice(0, 7)}-${Number(date.slice(8, 10)) <= 15 ? "1" : "2"}`;
+}
+
+export function periodLabel(period) {
+  const [year, month, half] = period.split("-");
+  return `${half === "1" ? "1ª" : "2ª"} quinzena de ${month}/${year}`;
+}
+
+export function formatCents(cents) {
+  const amount = BigInt(cents);
+  return `R$\u00a0${(amount / 100n).toLocaleString("pt-BR")},${String(amount % 100n).padStart(2, "0")}`;
+}
+
+export function loadDebts(storage) {
+  const raw = storage.getItem(DEBT_KEY);
+  if (raw === null) return [];
+  let debts;
+  try { debts = JSON.parse(raw); } catch { throw new Error("Os débitos salvos estão inválidos. Os dados não foram alterados."); }
+  if (!Array.isArray(debts) || debts.some((debt) =>
+    !debt || typeof debt.trackingNumber !== "string" || !debt.trackingNumber.trim() ||
+    !Object.hasOwn(DEBT_TYPES, debt.type) || !Number.isSafeInteger(debt.cents) || debt.cents <= 0 ||
+    !validDate(debt.date) || typeof debt.city !== "string" || typeof debt.courier !== "string"
+  ) || new Set(debts.map((debt) => debt.trackingNumber)).size !== debts.length) {
+    throw new Error("Os débitos salvos estão inválidos. Os dados não foram alterados.");
+  }
+  return debts;
+}
+
+export function registerDebts(storage, records, type, date) {
+  if (!Object.hasOwn(DEBT_TYPES, type) || !validDate(date)) throw new Error("Tipo ou data do débito inválido.");
+  const debts = loadDebts(storage);
+  const known = new Set(debts.map((debt) => debt.trackingNumber));
+  const invalid = [];
+  const existing = [];
+  for (const record of records) {
+    const trackingNumber = record.trackingNumber;
+    if (known.has(trackingNumber)) { existing.push(trackingNumber); continue; }
+    const cents = amountInCents(getField(record, "value"));
+    if (cents === null) { invalid.push(trackingNumber); continue; }
+    debts.push({ trackingNumber, type, cents, date, city: getField(record, "city"), courier: getField(record, "courier") });
+    known.add(trackingNumber);
+  }
+  storage.setItem(DEBT_KEY, JSON.stringify(debts));
+  return { debts, invalid, existing, added: records.length - invalid.length - existing.length };
+}
+
+export function correctDebt(storage, trackingNumber, type, value) {
+  const debts = loadDebts(storage);
+  const debt = debts.find((entry) => entry.trackingNumber === trackingNumber);
+  const cents = amountInCents(value);
+  if (!debt) throw new Error("Débito não encontrado. Atualize os dados e tente novamente.");
+  if (!Object.hasOwn(DEBT_TYPES, type) || cents === null) throw new Error("Informe um tipo e um valor válido maior que zero, com até duas casas decimais.");
+  debt.type = type;
+  debt.cents = cents;
+  storage.setItem(DEBT_KEY, JSON.stringify(debts));
+  return debts;
+}
+
+export function removeDebt(storage, trackingNumber) {
+  const debts = loadDebts(storage);
+  const index = debts.findIndex((entry) => entry.trackingNumber === trackingNumber);
+  if (index < 0) throw new Error("Débito não encontrado. Atualize os dados e tente novamente.");
+  debts.splice(index, 1);
+  storage.setItem(DEBT_KEY, JSON.stringify(debts));
+  return debts;
+}

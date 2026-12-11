@@ -1,11 +1,12 @@
 import { parseCSV, previewTrackingNumbers, reconcile } from "./core.js";
 import { loadHistory } from "./history.js";
 import { COLORS, loadMerchandise, saveColor, saveImport } from "./merchandise.js";
-import { initializeStorage, updateStorage } from "./storage.js";
-import { displayValue, filterRecords, formatCurrency, getField, stationDays, summarize, trimBase, uniqueValues, visibleEntries } from "./analysis.js?v=4";
-import { readCloud, updateCloud } from "./cloud.js";
+import { initializeStorage, updateStorage } from "./storage.js?v=8";
+import { displayValue, filterRecords, formatCurrency, getField, stationDays, summarize, trimBase, uniqueValues, visibleEntries } from "./analysis.js?v=5";
+import { readCloud, updateCloud } from "./cloud.js?v=8";
 import { supabase, LOCAL_MODE_KEY } from "./client.js";
 import { avatarFallback, readAvatar, saveAvatar } from "./avatar.js";
+import { DEBT_KEY, DEBT_TYPES, correctDebt, formatCents, loadDebts, localDate, periodFor, periodLabel, registerDebts, removeDebt } from "./debts.js";
 
 export { supabase } from "./client.js";
 
@@ -23,6 +24,12 @@ const tableHead = $("#table-head");
 const tableBody = $("#table-body");
 const searchInput = $("#search");
 const selectionInfo = $("#selection-info");
+const debtRegister = $("#debt-register");
+const debtType = $("#debt-type");
+const debtPeriod = $("#debt-period");
+const debtStatus = $("#debt-status");
+const debtRetry = $("#debt-retry");
+const debtActionMessage = $("#debt-action-message");
 const themeButton = $("#theme-button");
 const themeIcon = $("#theme-button .i");
 const themeLabel = $("#theme-button .label");
@@ -58,6 +65,11 @@ const selectedFilter = $("#filter-selected");
 const selected = new Set();
 const PAGE_SIZE = 100;
 let records = [];
+let debts = [];
+let debtReady = false;
+let debtSaving = false;
+let debtRefreshSequence = 0;
+let debtVersion = 0;
 let database;
 let currentPage = 0;
 let analysisVersion = 0;
@@ -198,19 +210,20 @@ avatarFile.addEventListener("change", async () => {
   }
 });
 
-function saveRecords(operation, key) {
+function saveRecords(operation, key, kind = "history") {
   const epoch = storageEpoch;
   const user = cloudUser;
   dataVersion += 1;
+  if (kind === "debt") debtVersion += 1;
   pendingWrites += 1;
   renderSyncStatus();
   const write = writeQueue.then(async () => {
     if (epoch !== storageEpoch) return null;
     if (user) {
-      if (!cloudReady) throw new Error("O histórico da conta ainda não foi carregado.");
-      return updateCloud(supabase, user.id, operation);
+      if (kind === "debt" ? !debtReady : !cloudReady) throw new Error("Os dados da conta ainda não foram carregados.");
+      return updateCloud(supabase, user.id, operation, kind);
     }
-    return updateStorage(database, operation);
+    return updateStorage(database, operation, kind === "debt" ? DEBT_KEY : undefined);
   });
   writeQueue = write.catch(() => {});
   return write.then((result) => {
@@ -268,6 +281,34 @@ async function refreshCloud() {
   }
 }
 
+async function refreshDebts() {
+  if (!cloudUser) return;
+  const user = cloudUser;
+  const epoch = storageEpoch;
+  const sequence = ++debtRefreshSequence;
+  try {
+    await writeQueue;
+    if (epoch !== storageEpoch || sequence !== debtRefreshSequence) return;
+    const version = debtVersion;
+    const next = await readCloud(supabase, user.id, "debt");
+    if (epoch !== storageEpoch || version !== debtVersion || sequence !== debtRefreshSequence) return;
+    debts = next;
+    debtReady = true;
+    debtRetry.hidden = true;
+    setMessage(debtStatus, "Débitos da conta carregados.");
+    renderDebts();
+    renderTable();
+  } catch (error) {
+    if (epoch === storageEpoch && sequence === debtRefreshSequence) {
+      debtReady = false;
+      debtRetry.hidden = false;
+      setMessage(debtStatus, `Não foi possível carregar os débitos: ${error.message}`, true);
+      renderDebts();
+      renderTable();
+    }
+  }
+}
+
 async function activateCloud(user) {
   if (cloudUser?.id === user.id) return;
   dismissNotification();
@@ -283,6 +324,14 @@ async function activateCloud(user) {
   cloudReadError = "";
   setAccountUser(user);
   cloudReady = false;
+  debtReady = false;
+  debtSaving = false;
+  debtRetry.hidden = true;
+  debts = [];
+  debtPeriod.value = "";
+  setMessage(debtActionMessage, "");
+  setMessage(debtStatus, "Carregando débitos...");
+  renderDebts();
   clearFiles();
   displayRecords([], true);
   setMessage(historyMessage, "");
@@ -292,7 +341,7 @@ async function activateCloud(user) {
   setMessage(profileMessage, "");
   renderSyncStatus();
   refreshAvatar();
-  await refreshCloud();
+  await Promise.all([refreshCloud(), refreshDebts()]);
 }
 
 async function activateLocal() {
@@ -308,6 +357,13 @@ async function activateLocal() {
   cloudReadError = "";
   cloudUser = null;
   cloudReady = false;
+  debtReady = false;
+  debtSaving = false;
+  debtRetry.hidden = true;
+  debts = [];
+  debtPeriod.value = "";
+  setMessage(debtActionMessage, "");
+  renderDebts();
   clearFiles();
   accountActive.hidden = true;
   accountLocal.hidden = false;
@@ -316,6 +372,23 @@ async function activateLocal() {
   const localRecords = database ? await updateStorage(database, loadMerchandise) : [];
   if (epoch !== storageEpoch) return;
   displayRecords(localRecords);
+  if (database) {
+    try {
+      const localDebts = await updateStorage(database, loadDebts, DEBT_KEY);
+      if (epoch !== storageEpoch) return;
+      debts = localDebts;
+      debtReady = true;
+      debtRetry.hidden = true;
+      setMessage(debtStatus, "Débitos salvos neste navegador.");
+      renderDebts();
+      renderTable();
+    } catch (error) {
+      if (epoch === storageEpoch) {
+        debtRetry.hidden = false;
+        setMessage(debtStatus, `Não foi possível carregar os débitos: ${error.message}`, true);
+      }
+    }
+  }
   renderSyncStatus();
 }
 
@@ -363,6 +436,10 @@ supabase.auth.onAuthStateChange((event, session) => {
         avatarSequence += 1;
         showAvatar(null);
         cloudUser = null;
+        debtReady = false;
+        debts = [];
+        debtPeriod.value = "";
+        renderDebts();
         displayRecords([], true);
         $("#dashboard").hidden = true;
         $("#dashboard-header").hidden = true;
@@ -384,12 +461,14 @@ supabase.auth.onAuthStateChange((event, session) => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && cloudUser) {
     refreshCloud();
+    refreshDebts();
     refreshAvatar();
   }
 });
 window.setInterval(() => {
   if (document.visibilityState === "visible" && cloudUser) {
     refreshCloud();
+    refreshDebts();
     refreshAvatar();
   }
 }, 60 * 60 * 1000);
@@ -563,6 +642,190 @@ function currentFilters() {
   };
 }
 
+function debtText(tag, className, text) {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
+function renderDebts() {
+  $("#debt-content").hidden = !debtReady;
+  const current = periodFor(localDate());
+  const periods = [...new Set([current, ...debts.map((debt) => periodFor(debt.date))])].sort().reverse();
+  const chosen = periods.includes(debtPeriod.value) ? debtPeriod.value : current;
+  const options = periods.map((period) => {
+    const option = document.createElement("option");
+    option.value = period;
+    option.textContent = periodLabel(period);
+    return option;
+  });
+  debtPeriod.replaceChildren(...options);
+  debtPeriod.value = chosen;
+  const visible = debts.filter((debt) => periodFor(debt.date) === chosen);
+  const base = visible.filter((debt) => debt.type === "base").reduce((sum, debt) => sum + BigInt(debt.cents), 0n);
+  const courier = visible.filter((debt) => debt.type === "courier").reduce((sum, debt) => sum + BigInt(debt.cents), 0n);
+  const summary = $("#debt-summary");
+  summary.replaceChildren(...[
+    ["Total", formatCents(base + courier)],
+    ["Débito Base", formatCents(base)],
+    ["Débito Entregador", formatCents(courier)],
+    ["Mercadorias", String(visible.length)],
+  ].map(([label, value]) => {
+    const card = document.createElement("div");
+    card.append(debtText("span", "", label), debtText("strong", "", value));
+    return card;
+  }));
+  function bar(label, value, max, type = "") {
+    const row = document.createElement("div");
+    row.className = "debt-bar";
+    const labels = document.createElement("div");
+    labels.className = "debt-bar-label";
+    labels.append(debtText("span", "", label), debtText("strong", "", formatCents(value)));
+    const track = document.createElement("div");
+    track.className = "debt-bar-track";
+    track.setAttribute("aria-hidden", "true");
+    const fill = document.createElement("div");
+    fill.className = `debt-bar-fill ${type}`;
+    fill.style.width = max > 0n ? `${Number(value * 10000n / max) / 100}%` : "0%";
+    track.append(fill);
+    row.append(labels, track);
+    return row;
+  }
+  const total = base + courier;
+  $("#debt-chart").replaceChildren(bar("Débito Base", base, total), bar("Débito Entregador", courier, total, "courier"));
+  const totals = new Map();
+  for (const debt of debts) {
+    const period = periodFor(debt.date);
+    totals.set(period, (totals.get(period) ?? 0n) + BigInt(debt.cents));
+  }
+  const recent = [...totals.keys()].sort().reverse().slice(0, 6);
+  const max = recent.reduce((value, period) => totals.get(period) > value ? totals.get(period) : value, 0n);
+  $("#debt-trend").replaceChildren(...(recent.length
+    ? recent.map((period) => bar(periodLabel(period), totals.get(period), max))
+    : [debtText("p", "note", "Nenhum débito registrado.")]));
+  const list = $("#debt-list");
+  if (!visible.length) {
+    list.replaceChildren(debtText("p", "note", "Nenhum débito nesta quinzena."));
+    return;
+  }
+  list.replaceChildren(...visible.map((debt) => {
+    const item = document.createElement("article");
+    item.className = "debt-entry";
+    const title = document.createElement("div");
+    title.className = "debt-entry-title";
+    title.append(debtText("strong", "", debt.trackingNumber), debtText("span", "debt-entry-meta", `Registrado em ${debt.date.split("-").reverse().join("/")}`));
+    const meta = debtText("div", "debt-entry-meta", `Cidade: ${displayValue(debt.city)} · Entregador: ${displayValue(debt.courier)}`);
+    const form = document.createElement("form");
+    const typeLabel = debtText("label", "", "Tipo");
+    const type = document.createElement("select");
+    type.className = "filter-control";
+    for (const [value, label] of Object.entries(DEBT_TYPES)) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      type.append(option);
+    }
+    type.value = debt.type;
+    typeLabel.append(type);
+    const amountLabel = debtText("label", "", "Valor (R$)");
+    const amount = document.createElement("input");
+    amount.className = "filter-control";
+    amount.type = "text";
+    amount.inputMode = "decimal";
+    amount.required = true;
+    amount.value = `${Math.floor(debt.cents / 100)},${String(debt.cents % 100).padStart(2, "0")}`;
+    amountLabel.append(amount);
+    const save = debtText("button", "button button-outline", "Salvar correção");
+    save.type = "submit";
+    const remove = debtText("button", "button button-outline", "Remover");
+    remove.type = "button";
+    form.append(typeLabel, amountLabel, save, remove);
+    const action = async (operation, success) => {
+      save.disabled = true;
+      remove.disabled = true;
+      const epoch = storageEpoch;
+      try {
+        const result = await saveRecords(operation, "debt", "debt");
+        if (!result) return;
+        debts = result;
+        renderDebts();
+        renderTable();
+        setMessage(debtStatus, success);
+        notify(success);
+      } catch (error) {
+        if (epoch === storageEpoch) setMessage(debtStatus, `Não foi possível alterar o débito: ${error.message}`, true);
+      } finally {
+        save.disabled = false;
+        remove.disabled = false;
+      }
+    };
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      action((storage) => correctDebt(storage, debt.trackingNumber, type.value, amount.value), "Débito corrigido.");
+    });
+    remove.addEventListener("click", () => {
+      if (window.confirm(`Remover o débito de ${debt.trackingNumber}?`)) {
+        action((storage) => removeDebt(storage, debt.trackingNumber), "Débito removido.");
+      }
+    });
+    item.append(title, meta, form);
+    return item;
+  }));
+}
+
+debtPeriod.addEventListener("change", renderDebts);
+debtRetry.addEventListener("click", async () => {
+  if (cloudUser) {
+    setMessage(debtStatus, "Carregando débitos...");
+    await refreshDebts();
+  } else if (database) {
+    const epoch = storageEpoch;
+    try {
+      const localDebts = await updateStorage(database, loadDebts, DEBT_KEY);
+      if (epoch !== storageEpoch) return;
+      debts = localDebts;
+      debtReady = true;
+      debtRetry.hidden = true;
+      setMessage(debtStatus, "Débitos salvos neste navegador.");
+      renderDebts();
+      renderTable();
+    } catch (error) {
+      if (epoch === storageEpoch) setMessage(debtStatus, `Não foi possível carregar os débitos: ${error.message}`, true);
+    }
+  }
+});
+debtRegister.addEventListener("click", async () => {
+  if (!selected.size || !debtReady || debtSaving) return;
+  const chosen = records.filter((record) => selected.has(record.trackingNumber));
+  const date = localDate();
+  const type = debtType.value;
+  const epoch = storageEpoch;
+  debtSaving = true;
+  debtRegister.disabled = true;
+  setMessage(debtActionMessage, "Salvando débitos...");
+  try {
+    const result = await saveRecords((storage) => registerDebts(storage, chosen, type, date), "debt", "debt");
+    if (!result) return;
+    debts = result.debts;
+    debtPeriod.value = periodFor(date);
+    renderDebts();
+    renderTable();
+    const parts = [`${result.added} débito(s) registrado(s).`];
+    if (result.invalid.length) parts.push(`Sem valor válido maior que zero: ${result.invalid.join(", ")}.`);
+    if (result.existing.length) parts.push(`Já possuem débito: ${result.existing.join(", ")}. Corrija-os no acompanhamento.`);
+    setMessage(debtActionMessage, parts.join(" "), result.invalid.length > 0 || result.existing.length > 0);
+    if (result.added) notify(`${result.added} débito(s) registrado(s).`);
+  } catch (error) {
+    if (epoch === storageEpoch) setMessage(debtActionMessage, `Não foi possível registrar os débitos: ${error.message}`, true);
+  } finally {
+    if (epoch === storageEpoch) {
+      debtSaving = false;
+      debtRegister.disabled = !selected.size || !debtReady;
+    }
+  }
+});
+
 function renderTable() {
   updateLastImport();
   const now = new Date();
@@ -571,6 +834,7 @@ function renderTable() {
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   currentPage = Math.min(currentPage, pageCount - 1);
   const visible = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
+  const debtByTracking = new Map(debts.map((debt) => [debt.trackingNumber, debt]));
   const headerRow = document.createElement("tr");
   const selectCell = document.createElement("th");
   selectCell.className = "sticky-select";
@@ -647,6 +911,8 @@ function renderTable() {
     detailButton.textContent = "Detalhes";
     detailButton.addEventListener("click", () => showDetails(record));
     trackingCell.append(trackingLabel, detailButton);
+    const debt = debtByTracking.get(record.trackingNumber);
+    if (debt) trackingCell.append(debtText("span", "debt-marker", DEBT_TYPES[debt.type]));
     row.append(trackingCell);
     const colorCell = document.createElement("td");
     const color = document.createElement("select");
@@ -721,6 +987,7 @@ function renderTable() {
   }
   tableBody.replaceChildren(fragment);
   selectionInfo.textContent = `${selected.size} selecionada${selected.size === 1 ? "" : "s"}`;
+  debtRegister.disabled = !selected.size || !debtReady || debtSaving;
   pageInfo.textContent = `Página ${currentPage + 1} de ${pageCount} · ${filtered.length} mercadorias`;
   previousPage.disabled = currentPage === 0;
   nextPage.disabled = currentPage >= pageCount - 1;
@@ -890,6 +1157,25 @@ async function initialize() {
       const localRecords = await localReady;
       if (epoch !== storageEpoch) return;
       if (localRecords) displayRecords(localRecords);
+      if (database) {
+        try {
+          const localDebts = await updateStorage(database, loadDebts, DEBT_KEY);
+          if (epoch !== storageEpoch) return;
+          debts = localDebts;
+          debtReady = true;
+          debtRetry.hidden = true;
+          setMessage(debtStatus, "Débitos salvos neste navegador.");
+          renderDebts();
+          renderTable();
+        } catch (error) {
+          if (epoch === storageEpoch) {
+            debtRetry.hidden = false;
+            setMessage(debtStatus, `Não foi possível carregar os débitos: ${error.message}`, true);
+          }
+        }
+      } else {
+        setMessage(debtStatus, "Histórico local indisponível. Não é possível carregar os débitos.", true);
+      }
       accountLocal.hidden = false;
       renderSyncStatus();
       analystInput.disabled = !database;

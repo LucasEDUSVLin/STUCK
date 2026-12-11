@@ -21,11 +21,11 @@ function memoryStorage(raw) {
   };
 }
 
-function transact(db, operation) {
+function transact(db, operation, key = KEY) {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction("data", "readwrite");
     const store = transaction.objectStore("data");
-    const request = store.get(KEY);
+    const request = store.get(key);
     let result;
     let failure;
     request.onsuccess = () => {
@@ -60,12 +60,13 @@ export async function initializeStorage(indexedDB, localStorage) {
   }
 }
 
-export function updateStorage(db, operation) {
+export function updateStorage(db, operation, key = KEY) {
   return transact(db, (raw, store) => {
-    if (raw === undefined) throw new Error("Histórico não inicializado.");
-    const memory = memoryStorage(raw);
+    if (raw === undefined && key === KEY) throw new Error("Histórico não inicializado.");
+    const memory = memoryStorage(raw ?? null);
     const result = operation(memory);
-    store.put(memory.getItem(KEY), KEY);
+    const value = memory.getItem(key);
+    if (value !== null) store.put(value, key);
     return result;
-  });
+  }, key);
 }
