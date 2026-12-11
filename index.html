@@ -7,7 +7,7 @@
     <title>STUCK — Mercadorias paradas</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <meta name="theme-color" content="#ee4d2d">
-    <link rel="stylesheet" href="./styles.css?v=6">
+    <link rel="stylesheet" href="./styles.css?v=7">
     <script type="module" src="./src/app.js?v=6"></script>
   </head>
   <body>
@@ -29,18 +29,28 @@
             <span id="account-name" class="account-name">Conta</span>
           </summary>
           <div class="account-dropdown">
-            <p id="account-email" class="note"></p>
-            <label class="avatar-upload button button-outline" for="avatar-file">Adicionar ou alterar foto</label>
-            <input id="avatar-file" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="avatar-hint">
-            <p id="avatar-hint" class="note">JPEG, PNG ou WebP de até 3 MB.</p>
-            <p id="avatar-message" class="message" role="status" aria-live="polite"></p>
-            <form id="account-name-form">
-              <label for="account-name-input">Nome</label>
-              <input id="account-name-input" type="text" maxlength="80" autocomplete="name" required>
-              <button id="account-name-save" class="button button-primary" type="submit">Salvar nome</button>
-            </form>
-            <p id="profile-message" class="message" role="status" aria-live="polite"></p>
-            <button id="account-signout" class="button button-outline" type="button">Sair</button>
+            <div class="account-menu-heading">
+              <strong>Minha conta</strong>
+              <p id="account-email"></p>
+            </div>
+            <div class="account-menu-section">
+              <span class="account-field-title">Foto de perfil</span>
+              <label class="avatar-upload button button-outline" for="avatar-file"><span class="i i-upload" aria-hidden="true"></span>Adicionar ou alterar foto</label>
+              <input id="avatar-file" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="avatar-hint">
+              <p id="avatar-hint" class="account-hint">JPEG, PNG ou WebP · até 3 MB</p>
+              <p id="avatar-message" class="message" role="status" aria-live="polite"></p>
+            </div>
+            <div class="account-menu-section">
+              <form id="account-name-form">
+                <label for="account-name-input">Nome de exibição</label>
+                <input id="account-name-input" type="text" maxlength="80" autocomplete="name" required>
+                <button id="account-name-save" class="button button-primary" type="submit">Salvar nome</button>
+              </form>
+              <p id="profile-message" class="message" role="status" aria-live="polite"></p>
+            </div>
+            <div class="account-menu-footer">
+              <button id="account-signout" class="button button-outline" type="button">Sair da conta</button>
+            </div>
           </div>
         </details>
         <a id="account-local" class="button button-outline" href="./login.html" hidden>Entrar</a>
