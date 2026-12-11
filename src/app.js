@@ -1,6 +1,6 @@
-import { parseCSV, previewTrackingNumbers, reconcile, serializeCSV } from "./core.js";
+import { parseCSV, previewTrackingNumbers, reconcile } from "./core.js";
 import { loadHistory } from "./history.js";
-import { COLORS, loadMerchandise, saveColor, saveImport, tableData } from "./merchandise.js";
+import { COLORS, loadMerchandise, saveColor, saveImport } from "./merchandise.js";
 import { initializeStorage, updateStorage } from "./storage.js";
 import { displayValue, filterRecords, formatCurrency, getField, stationDays, summarize, trimBase, uniqueValues, visibleEntries } from "./analysis.js?v=3";
 import { readCloud, updateCloud } from "./cloud.js";
@@ -14,7 +14,6 @@ const spxInput = $("#spx-file");
 const copyBRsButton = $("#copy-brs-button");
 const copyBRsMessage = $("#copy-brs-message");
 const clearButton = $("#clear-button");
-const downloadButton = $("#download-button");
 const message = $("#message");
 const analysisSpinner = $("#analysis-spinner");
 const historyMessage = $("#history-message");
@@ -633,7 +632,6 @@ function renderTable() {
   pageInfo.textContent = `Página ${currentPage + 1} de ${pageCount} · ${filtered.length} mercadorias`;
   previousPage.disabled = currentPage === 0;
   nextPage.disabled = currentPage >= pageCount - 1;
-  downloadButton.disabled = records.length === 0;
   $("#reset-filters").disabled = !searchInput.value && filterFields.every((field) => !filterControls[field].value) &&
     !minDaysFilter.value && !maxDaysFilter.value && !selectedFilter.checked && sortFilter.value === "days";
 }
@@ -691,16 +689,6 @@ function download(content, name, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function downloadCSV() {
-  const { headers, rows } = tableData(records);
-  download(
-    `\uFEFF${serializeCSV(["Cor da marcação", "Atualizada em", ...headers], rows.map((row, index) => [
-      COLORS[records[index].color], records[index].updatedAt, ...row,
-    ]))}`,
-    "STUCK_historico.csv", "text/csv;charset=utf-8",
-  );
-}
-
 function clearFiles() {
   analysisVersion += 1;
   analysisWaiting = false;
@@ -748,7 +736,6 @@ analystInput.addEventListener("change", readPreviewBRs);
 spxInput.addEventListener("change", handleFileChange);
 copyBRsButton.addEventListener("click", copyPreviewBRs);
 clearButton.addEventListener("click", clearFiles);
-downloadButton.addEventListener("click", downloadCSV);
 searchInput.addEventListener("input", () => { currentPage = 0; renderTable(); });
 for (const control of [...Object.values(filterControls), minDaysFilter, maxDaysFilter, sortFilter, selectedFilter]) {
   control.addEventListener("change", () => { currentPage = 0; renderTable(); });

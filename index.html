@@ -8,7 +8,7 @@
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <meta name="theme-color" content="#ee4d2d">
     <link rel="stylesheet" href="./styles.css?v=5">
-    <script type="module" src="./src/app.js?v=4"></script>
+    <script type="module" src="./src/app.js?v=5"></script>
   </head>
   <body>
     <div id="notification" class="notification" hidden>
@@ -64,11 +64,10 @@
 
       <section id="results" class="panel results" aria-labelledby="results-title">
         <div class="section-heading">
-          <div><p class="eyebrow">SUAS MERCADORIAS</p><h2 id="results-title">Histórico de mercadorias</h2><p class="note">Dados mais recentes por BR, inclusive mercadorias que não aparecem mais na Base.</p></div>
-          <button id="download-button" class="button button-primary" type="button" disabled><span class="i i-download" aria-hidden="true"></span>Baixar histórico CSV</button>
+          <div><p class="eyebrow">SUAS MERCADORIAS</p><h2 id="results-title">Histórico de mercadorias</h2></div>
         </div>
         <div id="summary" class="summary" aria-live="polite"></div>
-        <div class="filter-heading"><div><h3><span class="i i-filter" aria-hidden="true"></span>Filtros de análise</h3><p class="note">Combine cidade, entregador, Status SPX, estação, dias na estação e avaria.</p></div><button id="reset-filters" class="button button-outline" type="button"><span class="i i-reset" aria-hidden="true"></span>Limpar filtros</button></div>
+        <div class="filter-heading"><h3><span class="i i-filter" aria-hidden="true"></span>Filtros de análise</h3><button id="reset-filters" class="button button-outline" type="button"><span class="i i-reset" aria-hidden="true"></span>Limpar filtros</button></div>
         <div id="filters" class="filters">
           <label>Cidade<select id="filter-city" class="filter-control"><option value="">Todas</option></select></label>
           <label>Entregador<select id="filter-courier" class="filter-control"><option value="">Todos</option></select></label>
@@ -82,7 +81,7 @@
           <label class="selection-filter"><input id="filter-selected" type="checkbox"> Somente selecionadas</label>
         </div>
         <div class="toolbar">
-          <label class="search-label" for="search">Buscar mercadoria<span class="search-box"><span class="i i-search" aria-hidden="true"></span><input id="search" class="search" type="search" placeholder="Buscar por BR, cidade, entregador, status..."></span></label>
+          <label class="search-label" for="search"><span class="search-box"><span class="i i-search" aria-hidden="true"></span><input id="search" class="search" type="search" aria-label="Buscar mercadorias" placeholder="Buscar Mercadorias..."></span></label>
           <div class="selection-info" id="selection-info" aria-live="polite">0 selecionadas</div>
         </div>
         <p id="history-message" class="message" role="status" aria-live="polite"></p>
@@ -92,7 +91,7 @@
           <span id="page-info" aria-live="polite"></span>
           <button id="next-page" class="button button-outline" type="button">Próxima</button>
         </div>
-        <p class="note table-note">Use <strong>Detalhes</strong> em cada BR para ver todos os campos usados. A BR permanece fixa ao rolar a tabela. A seleção é feita por página e vale apenas durante esta sessão. O CSV inclui todas as mercadorias, mesmo com filtro ativo.</p>
+        <p class="note table-note">Use <strong>Detalhes</strong> em cada BR para ver todos os campos usados. A BR permanece fixa ao rolar a tabela. A seleção é feita por página e vale apenas durante esta sessão.</p>
         <p class="note">Sem login, histórico e cores ficam neste navegador e podem ser acessados por outras pessoas que o utilizem. Ao entrar, são exibidos apenas os dados da conta.</p>
         <p id="legacy-notice" class="note" hidden>Os registros anteriores de tratamento continuam salvos neste navegador, mas não aparecem nesta tela. <button id="legacy-download" class="text-button" type="button">Baixar cópia dos registros anteriores</button></p>
       </section>
