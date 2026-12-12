@@ -6,6 +6,7 @@ const name = $("#login-name");
 const email = $("#login-email");
 const password = $("#login-password");
 const submit = $("#login-submit");
+const forgotPassword = $("#forgot-password");
 const googleButton = $("#login-google");
 const githubButton = $("#login-github");
 const loginTab = $("#show-login");
@@ -25,19 +26,30 @@ function setMode(nextMode) {
   mode = nextMode;
   interacted = true;
   const signup = mode === "signup";
+  const reset = mode === "reset";
   $("#signup-name-field").hidden = !signup;
-  $("#login-providers").hidden = signup;
-  $("#login-divider-label").textContent = signup
-    ? "ou crie sua conta com e-mail"
-    : "ou entre com e-mail";
+  $("#login-tabs").hidden = reset;
+  $("#login-providers").hidden = signup || reset;
+  $(".login-divider").hidden = reset;
+  $("#login-divider-label").textContent = signup ? "ou crie sua conta com e-mail" : "ou entre com e-mail";
+  $("#login-email").hidden = reset;
+  $('label[for="login-email"]').hidden = reset;
+  email.required = !reset;
+  $("#login-password-label").textContent = reset ? "Nova senha" : "Senha";
+  $("#login-password").placeholder = reset ? "Sua nova senha" : "Sua senha";
+  $("#login-password").autocomplete = signup || reset ? "new-password" : "current-password";
+  $("#forgot-password").hidden = signup || reset;
+  $("#cancel-password-reset").hidden = !reset;
+  $("#login-local").hidden = reset;
   loginTab.setAttribute("aria-pressed", String(!signup));
   signupTab.setAttribute("aria-pressed", String(signup));
-  $("#form-title").textContent = signup ? "Crie sua conta" : "Acesse sua conta";
-  $("#form-description").textContent = signup
-    ? "Informe seu e-mail e escolha uma senha de pelo menos 6 caracteres."
-    : "Entre com seu e-mail e sua senha.";
-  submit.textContent = signup ? "Criar conta" : "Entrar";
-  password.autocomplete = signup ? "new-password" : "current-password";
+  $("#form-title").textContent = reset ? "Defina uma nova senha" : signup ? "Crie sua conta" : "Acesse sua conta";
+  const description = $("#form-description");
+  description.hidden = !signup && !reset;
+  description.textContent = reset
+    ? "Escolha uma senha nova para acessar sua conta."
+    : "Informe seu e-mail e escolha uma senha de pelo menos 6 caracteres.";
+  submit.textContent = reset ? "Salvar nova senha" : signup ? "Criar conta" : "Entrar";
   showMessage("");
 }
 
@@ -48,6 +60,7 @@ function setBusy(next) {
   signupTab.disabled = next;
   googleButton.disabled = next;
   githubButton.disabled = next;
+  forgotPassword.disabled = next;
 }
 
 async function withTimeout(promise) {
@@ -96,25 +109,58 @@ async function signInWithProvider(provider) {
 googleButton.addEventListener("click", () => signInWithProvider("google"));
 githubButton.addEventListener("click", () => signInWithProvider("github"));
 
+forgotPassword.addEventListener("click", async () => {
+  if (busy) return;
+  if (!email.value.trim() || !email.checkValidity()) {
+    showMessage("Informe um endereço de e-mail válido para receber o link.", true);
+    email.focus();
+    return;
+  }
+  interacted = true;
+  setBusy(true);
+  showMessage("Enviando instruções de recuperação...");
+  try {
+    const redirectTo = new URL("./login.html?reset-password=1", window.location.href).href;
+    const { error } = await withTimeout(supabase.auth.resetPasswordForEmail(email.value.trim(), { redirectTo }));
+    if (error) throw error;
+    showMessage("Se houver uma conta com esse e-mail, enviaremos um link para redefinir a senha.");
+  } catch (error) {
+    const detail = error.name === "AbortError" || /abort/i.test(error.message)
+      ? "O servidor não respondeu. Verifique sua conexão e tente novamente."
+      : error.message;
+    showMessage(`Não foi possível solicitar a recuperação: ${detail}`, true);
+  } finally {
+    setBusy(false);
+  }
+});
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (busy) return;
   interacted = true;
   setBusy(true);
-  showMessage(mode === "signup" ? "Criando conta..." : "Entrando...");
+  showMessage(mode === "reset" ? "Salvando nova senha..." : mode === "signup" ? "Criando conta..." : "Entrando...");
   try {
     const credentials = { email: email.value.trim(), password: password.value };
-    const result = mode === "signup"
-      ? await withTimeout(supabase.auth.signUp({
+    let result;
+    if (mode === "reset") {
+      result = await withTimeout(supabase.auth.updateUser({ password: password.value }));
+    } else if (mode === "signup") {
+      result = await withTimeout(supabase.auth.signUp({
         ...credentials,
         options: {
           emailRedirectTo: new URL(".", window.location.href).href,
           data: { display_name: name.value.trim() },
         },
-      }))
-      : await withTimeout(supabase.auth.signInWithPassword(credentials));
+      }));
+    } else {
+      result = await withTimeout(supabase.auth.signInWithPassword(credentials));
+    }
     if (result.error) throw result.error;
-    if (mode === "signup" && !result.data.session) {
+    if (mode === "reset") {
+      showMessage("Senha redefinida com sucesso. Abrindo sua conta...");
+      openDashboard();
+    } else if (mode === "signup" && !result.data.session) {
       password.value = "";
       setMode("login");
       showMessage("Confira seu e-mail para confirmar a conta. Depois, entre com sua senha.");
@@ -125,11 +171,16 @@ form.addEventListener("submit", async (event) => {
     const detail = error.name === "AbortError" || /abort/i.test(error.message)
       ? "O servidor não respondeu. Verifique sua conexão e tente novamente."
       : error.message;
-    showMessage(`Não foi possível ${mode === "signup" ? "criar a conta" : "entrar"}: ${detail}`, true);
+    const action = mode === "reset" ? "salvar a nova senha" : mode === "signup" ? "criar a conta" : "entrar";
+    showMessage(`Não foi possível ${action}: ${detail}`, true);
   } finally {
     setBusy(false);
   }
 });
+
+if (new URL(window.location.href).searchParams.get("reset-password") === "1") {
+  setMode("reset");
+}
 
 $("#continue-local").addEventListener("click", () => {
   try {
@@ -139,6 +190,8 @@ $("#continue-local").addEventListener("click", () => {
     showMessage(`Não foi possível abrir o histórico local: ${error.message}`, true);
   }
 });
+
+$("#cancel-password-reset").addEventListener("click", () => setMode("login"));
 
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
@@ -164,6 +217,10 @@ themeButton.addEventListener("click", () => {
 supabase.auth.getSession().then(({ data, error }) => {
   if (error) throw error;
   if (data.session?.user && !interacted) openDashboard();
+  if (mode === "reset" && !data.session?.user) {
+    showMessage("Este link de recuperação é inválido ou expirou. Solicite um novo link.", true);
+  }
 }).catch((error) => {
-  if (!interacted) showMessage(`Não foi possível verificar a sessão: ${error.message}`, true);
+  if (mode === "reset") showMessage(`Não foi possível verificar o link de recuperação: ${error.message}`, true);
+  else if (!interacted) showMessage(`Não foi possível verificar a sessão: ${error.message}`, true);
 });

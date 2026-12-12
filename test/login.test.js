@@ -9,10 +9,13 @@ class Element {
     this.listeners = {};
     this.attributes = {};
     this.classList = { toggle() {} };
+    this.valid = true;
   }
   addEventListener(type, handler) { this.listeners[type] = handler; }
   dispatch(type) { return this.listeners[type]({ preventDefault() {} }); }
   setAttribute(name, value) { this.attributes[name] = value; }
+  checkValidity() { return this.valid; }
+  focus() { this.focused = true; }
 }
 
 test("signup and login remain usable while initial session lookup is pending", async () => {
@@ -36,6 +39,12 @@ test("signup and login remain usable while initial session lookup is pending", a
   try {
     client = await import("../src/client.js");
     client.supabase.auth.getSession = () => new Promise(() => {});
+    let resetRequest;
+    let resetFailure = true;
+    client.supabase.auth.resetPasswordForEmail = async (value, options) => {
+      resetRequest = { value, options };
+      return resetFailure ? { error: new Error("E-mail indisponível") } : { error: null };
+    };
     let signupCredentials;
     let failure = true;
     client.supabase.auth.signUp = async (value) => {
@@ -66,6 +75,17 @@ test("signup and login remain usable while initial session lookup is pending", a
     };
     await import("../src/login.js");
     const element = (id) => elements.get(`#${id}`);
+    await element("forgot-password").dispatch("click");
+    assert.match(element("login-message").textContent, /Informe um endereço de e-mail válido/);
+    assert.equal(element("login-email").focused, true);
+    element("login-email").value = "test@example.test";
+    await element("forgot-password").dispatch("click");
+    assert.match(element("login-message").textContent, /E-mail indisponível/);
+    assert.equal(resetRequest.value, "test@example.test");
+    assert.equal(resetRequest.options.redirectTo, "https://example.test/STUCK/login.html?reset-password=1");
+    resetFailure = false;
+    await element("forgot-password").dispatch("click");
+    assert.match(element("login-message").textContent, /Se houver uma conta com esse e-mail/);
     element("show-signup").dispatch("click");
     assert.equal(element("show-signup").attributes["aria-pressed"], "true");
     assert.equal(element("signup-name-field").hidden, false);
@@ -122,6 +142,34 @@ test("signup and login remain usable while initial session lookup is pending", a
     assert.equal(session.has(client.LOCAL_MODE_KEY), false);
     element("continue-local").dispatch("click");
     assert.equal(session.get(client.LOCAL_MODE_KEY), "1");
+
+    window.location.href = "https://example.test/STUCK/login.html?reset-password=1";
+    client.supabase.auth.getSession = async () => ({ data: { session: { user: { id: "1" } } }, error: null });
+    let updatedPassword;
+    client.supabase.auth.updateUser = async (value) => {
+      updatedPassword = value.password;
+      return { data: { user: { id: "1" } }, error: null };
+    };
+    await import("../src/login.js?password-recovery-test");
+    assert.equal(element("form-title").textContent, "Defina uma nova senha");
+    assert.equal(element("form-description").hidden, false);
+    assert.equal(element("login-email").hidden, true);
+    assert.equal(element("login-email").required, false);
+    assert.equal(element("login-tabs").hidden, true);
+    assert.equal(element("login-providers").hidden, true);
+    assert.equal(element("forgot-password").hidden, true);
+    assert.equal(element("cancel-password-reset").hidden, false);
+    element("login-password").value = "new-password";
+    await element("login-form").dispatch("submit");
+    assert.equal(updatedPassword, "new-password");
+    assert.equal(destination, "./");
+    element("cancel-password-reset").dispatch("click");
+    assert.equal(element("form-title").textContent, "Acesse sua conta");
+    window.location.href = "https://example.test/STUCK/login.html?reset-password=1";
+    client.supabase.auth.getSession = async () => ({ data: { session: null }, error: null });
+    await import("../src/login.js?expired-password-recovery-test");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(element("login-message").textContent, /inválido ou expirou/);
   } finally {
     if (client) await client.supabase.auth.dispose();
     delete globalThis.window;

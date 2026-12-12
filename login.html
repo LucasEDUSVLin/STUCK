@@ -7,8 +7,8 @@
     <title>Entrar — STUCK</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="./styles.css?v=4">
-    <link rel="stylesheet" href="./login.css?v=5">
-    <script type="module" src="./src/login.js?v=5"></script>
+    <link rel="stylesheet" href="./login.css?v=6">
+    <script type="module" src="./src/login.js?v=7"></script>
   </head>
   <body class="login-page">
     <header class="login-topbar">
@@ -30,9 +30,9 @@
         <div class="login-card-heading">
           <p class="eyebrow">BEM-VINDO AO STUCK</p>
           <h2 id="form-title">Acesse sua conta</h2>
-          <p id="form-description">Entre com seu e-mail e sua senha.</p>
+          <p id="form-description" hidden></p>
         </div>
-        <div class="login-tabs" aria-label="Tipo de acesso">
+        <div id="login-tabs" class="login-tabs" aria-label="Tipo de acesso">
           <button id="show-login" class="login-tab" type="button" aria-pressed="true">Entrar</button>
           <button id="show-signup" class="login-tab" type="button" aria-pressed="false">Criar conta</button>
         </div>
@@ -61,12 +61,14 @@
           </div>
           <label for="login-email">E-mail</label>
           <input id="login-email" type="email" autocomplete="email" placeholder="voce@exemplo.com" required>
-          <label for="login-password">Senha</label>
+          <label id="login-password-label" for="login-password">Senha</label>
           <input id="login-password" type="password" autocomplete="current-password" minlength="6" placeholder="Sua senha" required>
+          <button id="forgot-password" class="text-button login-forgot" type="button">Esqueceu a senha?</button>
+          <button id="cancel-password-reset" class="text-button login-forgot" type="button" hidden>Voltar para entrar</button>
           <button id="login-submit" class="button button-primary login-submit" type="submit">Entrar</button>
         </form>
         <p id="login-message" class="message login-message" role="status" aria-live="polite"></p>
-        <div class="login-local">
+        <div id="login-local" class="login-local">
           <button id="continue-local" class="text-button" type="button">Continuar apenas neste navegador</button>
           <p>Sem sincronização entre dispositivos.</p>
         </div>
