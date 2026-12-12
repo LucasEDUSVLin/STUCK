@@ -6,6 +6,7 @@ const name = $("#login-name");
 const email = $("#login-email");
 const password = $("#login-password");
 const submit = $("#login-submit");
+const githubButton = $("#login-github");
 const loginTab = $("#show-login");
 const signupTab = $("#show-signup");
 const message = $("#login-message");
@@ -40,6 +41,7 @@ function setBusy(next) {
   submit.disabled = next;
   loginTab.disabled = next;
   signupTab.disabled = next;
+  githubButton.disabled = next;
 }
 
 async function withTimeout(promise) {
@@ -63,6 +65,26 @@ function openDashboard() {
 
 loginTab.addEventListener("click", () => setMode("login"));
 signupTab.addEventListener("click", () => setMode("signup"));
+githubButton.addEventListener("click", async () => {
+  if (busy) return;
+  interacted = true;
+  setBusy(true);
+  showMessage("Redirecionando para o GitHub...");
+  try {
+    const { error } = await withTimeout(supabase.auth.signInWithOAuth({
+      provider: "github",
+      options: { redirectTo: new URL("./", window.location.href).href },
+    }));
+    if (error) throw error;
+  } catch (error) {
+    const detail = error.name === "AbortError" || /abort/i.test(error.message)
+      ? "O servidor não respondeu. Verifique sua conexão e tente novamente."
+      : error.message;
+    showMessage(`Não foi possível entrar com GitHub: ${detail}`, true);
+  } finally {
+    setBusy(false);
+  }
+});
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();

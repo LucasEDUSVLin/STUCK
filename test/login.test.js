@@ -46,6 +46,14 @@ test("signup and login remain usable while initial session lookup is pending", a
     client.supabase.auth.signInWithPassword = async () => ({
       data: { session: { user: { id: "1" } } }, error: null,
     });
+    let oauthOptions;
+    let oauthFailure = true;
+    client.supabase.auth.signInWithOAuth = async (options) => {
+      oauthOptions = options;
+      return oauthFailure
+        ? { data: null, error: new Error("Provedor indisponível") }
+        : { data: { provider: "github", url: "https://github.com/login/oauth/authorize" }, error: null };
+    };
     await import("../src/login.js");
     const element = (id) => elements.get(`#${id}`);
     element("show-signup").dispatch("click");
@@ -53,6 +61,15 @@ test("signup and login remain usable while initial session lookup is pending", a
     assert.equal(element("signup-name-field").hidden, false);
     assert.equal(element("login-submit").textContent, "Criar conta");
     assert.equal(element("login-submit").disabled, false);
+    await element("login-github").dispatch("click");
+    assert.match(element("login-message").textContent, /Não foi possível entrar com GitHub: Provedor indisponível/);
+    assert.equal(element("login-github").disabled, false);
+    assert.equal(oauthOptions.provider, "github");
+    assert.equal(oauthOptions.options.redirectTo, "https://example.test/STUCK/");
+    oauthFailure = false;
+    await element("login-github").dispatch("click");
+    assert.equal(element("login-message").textContent, "Redirecionando para o GitHub...");
+    assert.equal(element("login-github").disabled, false);
     element("login-email").value = "test@example.test";
     element("login-name").value = "Nome de teste";
     element("login-password").value = "123456";
