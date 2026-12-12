@@ -26,6 +26,10 @@ function setMode(nextMode) {
   interacted = true;
   const signup = mode === "signup";
   $("#signup-name-field").hidden = !signup;
+  $("#login-providers").hidden = signup;
+  $("#login-divider-label").textContent = signup
+    ? "ou crie sua conta com e-mail"
+    : "ou entre com e-mail";
   loginTab.setAttribute("aria-pressed", String(!signup));
   signupTab.setAttribute("aria-pressed", String(signup));
   $("#form-title").textContent = signup ? "Crie sua conta" : "Acesse sua conta";

@@ -69,6 +69,8 @@ test("signup and login remain usable while initial session lookup is pending", a
     element("show-signup").dispatch("click");
     assert.equal(element("show-signup").attributes["aria-pressed"], "true");
     assert.equal(element("signup-name-field").hidden, false);
+    assert.equal(element("login-providers").hidden, true);
+    assert.equal(element("login-divider-label").textContent, "ou crie sua conta com e-mail");
     assert.equal(element("login-submit").textContent, "Criar conta");
     assert.equal(element("login-submit").disabled, false);
     await element("login-github").dispatch("click");
@@ -112,6 +114,8 @@ test("signup and login remain usable while initial session lookup is pending", a
     assert.equal(element("login-submit").disabled, false);
     assert.equal(element("show-login").attributes["aria-pressed"], "true");
     assert.equal(element("signup-name-field").hidden, true);
+    assert.equal(element("login-providers").hidden, false);
+    assert.equal(element("login-divider-label").textContent, "ou entre com e-mail");
     element("login-password").value = "123456";
     await element("login-form").dispatch("submit");
     assert.equal(destination, "./");
