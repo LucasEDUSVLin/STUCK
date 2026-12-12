@@ -40,6 +40,32 @@ export function formatCents(cents) {
   return `R$\u00a0${(amount / 100n).toLocaleString("pt-BR")},${String(amount % 100n).padStart(2, "0")}`;
 }
 
+export function dailyDebts(debts, period) {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])-([12])$/.exec(period);
+  if (!match) throw new Error("Quinzena inválida.");
+  const [, yearText, monthText, half] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const lastDay = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  const first = half === "1" ? 1 : 16;
+  const last = half === "1" ? 15 : lastDay;
+  const days = Array.from({ length: last - first + 1 }, (_, index) => ({
+    date: `${yearText}-${monthText}-${String(first + index).padStart(2, "0")}`,
+    base: 0n,
+    courier: 0n,
+    total: 0n,
+  }));
+  for (const debt of debts) {
+    if (periodFor(debt.date) !== period) continue;
+    const entry = days[Number(debt.date.slice(8, 10)) - first];
+    entry[debt.type] += BigInt(debt.cents);
+    entry.total += BigInt(debt.cents);
+  }
+  const maximum = days.reduce((max, day) => day.total > max ? day.total : max, 0n);
+  return { days, maximum, peaks: maximum > 0n ? days.filter((day) => day.total === maximum) : [] };
+}
+
 export function debtPeriods(debts, selectedPeriod) {
   const totals = new Map();
   for (const debt of debts) {

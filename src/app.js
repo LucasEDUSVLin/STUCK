@@ -6,7 +6,8 @@ import { displayValue, filterRecords, formatCurrency, getField, stationDays, sum
 import { readCloud, updateCloud } from "./cloud.js?v=11";
 import { supabase, LOCAL_MODE_KEY } from "./client.js";
 import { avatarFallback, readAvatar, saveAvatar } from "./avatar.js";
-import { DEBT_KEY, DEBT_TYPES, amountInCents, debtPercentage, debtPeriods, formatCents, loadDebts, localDate, periodFor, periodLabel, registerDebts } from "./debts.js?v=10";
+import { DEBT_KEY, DEBT_TYPES, amountInCents, debtPeriods, formatCents, loadDebts, localDate, periodFor, periodLabel, registerDebts } from "./debts.js?v=13";
+import { renderDailyDebtChart } from "./debt-chart.js?v=13";
 
 export { supabase } from "./client.js";
 
@@ -758,33 +759,7 @@ function renderDebts() {
     card.append(debtText("span", "", label), debtText("strong", "", value));
     return card;
   }));
-  const total = base + courier;
-  const distribution = document.createElement("div");
-  distribution.className = "debt-distribution";
-  const ring = document.createElement("div");
-  ring.className = "debt-ring";
-  ring.setAttribute("aria-hidden", "true");
-  const basePercent = debtPercentage(base, total);
-  ring.style.background = total
-    ? `conic-gradient(var(--orange) ${basePercent}%, var(--debt-courier) 0)`
-    : "var(--line)";
-  const ringCenter = document.createElement("div");
-  ringCenter.className = "debt-ring-center";
-  ringCenter.append(debtText("span", "", "Total"), debtText("strong", "", formatCents(total)));
-  ring.append(ringCenter);
-  const legend = document.createElement("div");
-  legend.className = "debt-legend";
-  for (const [label, value, type] of [["Débito Base", base, "base"], ["Débito Entregador", courier, "courier"]]) {
-    const item = document.createElement("div");
-    item.className = "debt-legend-item";
-    const name = debtText("span", `debt-legend-name ${type}`, label);
-    const percent = debtPercentage(value, total).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
-    item.append(name, debtText("strong", "", formatCents(value)), debtText("span", "debt-legend-percent", `${percent}% do total`));
-    legend.append(item);
-  }
-  distribution.append(ring, legend);
-  $("#debt-chart").replaceChildren(distribution);
-
+  renderDailyDebtChart($("#debt-chart"), debts, chosen);
   const recent = debtPeriods(debts, chosen);
   const max = recent.reduce((largest, entry) => entry.base + entry.courier > largest ? entry.base + entry.courier : largest, 0n);
   $("#debt-trend").replaceChildren(...recent.map((entry) => {

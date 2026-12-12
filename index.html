@@ -7,8 +7,8 @@
     <title>STUCK — Mercadorias paradas</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <meta name="theme-color" content="#ee4d2d">
-    <link rel="stylesheet" href="./styles.css?v=12">
-    <script type="module" src="./src/app.js?v=12"></script>
+    <link rel="stylesheet" href="./styles.css?v=13">
+    <script type="module" src="./src/app.js?v=13"></script>
   </head>
   <body>
     <div id="notification" class="notification" hidden>
@@ -104,10 +104,16 @@
         <button id="debt-retry" class="button button-outline" type="button" hidden>Tentar carregar novamente</button>
         <div id="debt-content" hidden>
           <div id="debt-summary" class="debt-summary"></div>
-          <div class="debt-charts">
-            <section class="debt-chart-card"><h3>Distribuição por tipo</h3><p class="note">Participação no valor da quinzena selecionada</p><div id="debt-chart"></div></section>
-            <section class="debt-chart-card"><h3>Evolução por quinzena</h3><p class="note">Quinzena selecionada e cinco anteriores</p><div id="debt-trend"></div></section>
-          </div>
+          <section class="debt-chart-card">
+            <h3>Débitos por dia</h3>
+            <p class="note">Valores registrados em cada dia da quinzena selecionada, não acumulados. Dias sem registros aparecem como R$ 0,00.</p>
+            <div id="debt-chart"></div>
+          </section>
+          <details class="debt-comparison">
+            <summary>Comparar com quinzenas anteriores</summary>
+            <p class="note">Quinzena selecionada e cinco anteriores.</p>
+            <div id="debt-trend"></div>
+          </details>
           <details id="debt-manage" class="debt-manage">
             <summary><span>Consultar débitos</span><span class="disclosure" aria-hidden="true"><span class="i i-chevron-down"></span></span></summary>
             <div class="debt-manage-content">

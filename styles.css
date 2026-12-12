@@ -14,6 +14,8 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 14px rgb(238 77 45 / 7%);
   --head: #44474d;
   --debt-courier: #368b79;
+  --debt-total: #405d9b;
+  --debt-peak: #986015;
 }
 
 :root[data-theme="dark"] {
@@ -30,6 +32,9 @@
   --error: #ffb4a8;
   --shadow: 0 1px 2px rgb(0 0 0 / 40%);
   --head: #373a40;
+  --debt-courier: #65bda9;
+  --debt-total: #a9bff2;
+  --debt-peak: #e8bb76;
 }
 
 * { box-sizing: border-box; }
@@ -231,22 +236,32 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--orange);
 .debt-summary > div { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--subtle); }
 .debt-summary span { display: block; color: var(--muted); font-size: .75rem; }
 .debt-summary strong { display: block; margin-top: 4px; font-size: 1.05rem; overflow-wrap: anywhere; }
-.debt-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 14px; margin-top: 14px; }
-.debt-chart-card { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--subtle); }
+.debt-chart-card { min-width: 0; margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--subtle); }
 .debt-chart-card h3 { margin: 0; }
 .debt-chart-card .note { margin-top: 4px; }
-.debt-distribution { display: flex; align-items: center; justify-content: center; gap: 24px; flex-wrap: wrap; padding: 24px 0 8px; }
-.debt-ring { display: grid; place-items: center; flex: none; width: 180px; height: 180px; padding: 19px; border-radius: 50%; }
-.debt-ring-center { display: grid; place-content: center; width: 100%; height: 100%; padding: 8px; border-radius: 50%; background: var(--subtle); text-align: center; }
-.debt-ring-center span { color: var(--muted); font-size: .72rem; }
-.debt-ring-center strong { font-size: .9rem; overflow-wrap: anywhere; }
-.debt-legend { display: grid; flex: 1 1 145px; gap: 16px; max-width: 260px; }
-.debt-legend-item { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; font-size: .77rem; }
-.debt-legend-item strong { overflow-wrap: anywhere; text-align: right; }
-.debt-legend-name { display: flex; align-items: center; gap: 7px; }
-.debt-legend-name::before { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--orange); content: ""; }
-.debt-legend-name.courier::before { background: var(--debt-courier); }
-.debt-legend-percent { grid-column: 1 / -1; padding-left: 16px; color: var(--muted); }
+.daily-peak { margin: 12px 0; color: var(--ink); font-size: .82rem; font-weight: 700; overflow-wrap: anywhere; }
+.daily-legend { display: flex; gap: 10px 18px; flex-wrap: wrap; margin: 14px 0 6px; color: var(--ink); font-size: .74rem; }
+.daily-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.daily-legend-item::before { width: 20px; border-top: 3px solid var(--orange); content: ""; }
+.daily-legend-item.courier::before { border-color: var(--debt-courier); }
+.daily-legend-item.total::before { border-color: var(--debt-total); border-top-style: dashed; }
+.daily-legend-item.peak::before { border-color: var(--debt-peak); border-top-style: dotted; }
+.daily-chart-scroll, .daily-table-scroll { max-width: 100%; overflow-x: auto; }
+.daily-svg { display: block; width: 100%; min-width: 720px; height: auto; }
+.daily-grid { stroke: var(--line); stroke-width: 1; }
+.daily-axis { fill: var(--muted); font-size: 13px; font-family: inherit; }
+.daily-peak-line { stroke: var(--debt-peak); stroke-width: 2; stroke-dasharray: 3 5; }
+.daily-line { fill: none; stroke: var(--orange); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.daily-line.courier { stroke: var(--debt-courier); }
+.daily-line.total { stroke: var(--debt-total); stroke-dasharray: 8 4; }
+.daily-peak-dot { fill: var(--debt-total); stroke: var(--subtle); stroke-width: 2; }
+.daily-table-details { margin-top: 8px; font-size: .8rem; }
+.daily-table-details summary, .debt-comparison summary { color: var(--ink); font-weight: 700; }
+.daily-table { margin-top: 10px; font-variant-numeric: tabular-nums; }
+.daily-table caption { padding: 5px 0; color: var(--muted); text-align: left; }
+.daily-table tbody th { position: static; background: inherit; color: var(--ink); letter-spacing: 0; }
+.daily-table td { max-width: none; text-align: right; }
+.debt-comparison { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; font-size: .85rem; }
 .debt-trend-row { margin-top: 12px; font-size: .72rem; }
 .debt-trend-heading { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .debt-trend-track { display: flex; height: 9px; margin-top: 5px; overflow: hidden; border-radius: 8px; background: var(--line); }

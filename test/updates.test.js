@@ -41,6 +41,10 @@ class Element {
     this.children = children;
   }
 
+  querySelector(selector) {
+    return this.children.find((child) => selector === `.${child.className}`) ?? null;
+  }
+
   get options() {
     return this.children;
   }
@@ -81,6 +85,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
       return elements.get(selector);
     },
     createElement: () => new Element(),
+    createElementNS: () => new Element(),
     createDocumentFragment: () => new Element(),
   };
   const saved = new Map();

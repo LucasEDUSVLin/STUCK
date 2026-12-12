@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { amountInCents, DEBT_KEY, debtPercentage, debtPeriods, formatCents, loadDebts, periodFor, registerDebts } from "../src/debts.js";
+import { amountInCents, dailyDebts, DEBT_KEY, debtPercentage, debtPeriods, formatCents, loadDebts, periodFor, registerDebts } from "../src/debts.js";
 import { readCloud, updateCloud } from "../src/cloud.js";
 import { fakeCloud } from "./support/fake-cloud.js";
 import { IDBFactory } from "fake-indexeddb";
@@ -60,6 +60,37 @@ test("compares six consecutive half-months with exact totals and rounded percent
   assert.equal(debtPercentage(1001n, 1501n), 66.7);
   assert.equal(debtPercentage(0n, 0n), 0);
   assert.equal(debtPercentage(900719925474099300n, 900719925474099300n), 100);
+});
+
+test("aggregates each day in the selected half-month and highlights all tied peaks", () => {
+  const { days, maximum, peaks } = dailyDebts([
+    { date: "2024-02-16", type: "base", cents: 100 },
+    { date: "2024-02-16", type: "courier", cents: 200 },
+    { date: "2024-02-29", type: "base", cents: 300 },
+    { date: "2024-02-15", type: "base", cents: 900 },
+    { date: "2024-03-16", type: "base", cents: 999 },
+  ], "2024-02-2");
+  assert.equal(days.length, 14);
+  assert.deepEqual(days[0], { date: "2024-02-16", base: 100n, courier: 200n, total: 300n });
+  assert.equal(days[1].total, 0n);
+  assert.equal(maximum, 300n);
+  assert.deepEqual(peaks.map((day) => day.date), ["2024-02-16", "2024-02-29"]);
+  const empty = dailyDebts([], "2023-02-2");
+  assert.equal(empty.days.length, 13);
+  assert.deepEqual(empty.peaks, []);
+  assert.equal(dailyDebts([], "2024-04-2").days.at(-1).date, "2024-04-30");
+  assert.equal(dailyDebts([], "2024-05-2").days.at(-1).date, "2024-05-31");
+  assert.equal(dailyDebts([], "2100-02-2").days.at(-1).date, "2100-02-28");
+  assert.throws(() => dailyDebts([], "2024-13-1"), /inválida/);
+});
+
+test("keeps daily totals exact above the safe integer limit", () => {
+  const { days, maximum } = dailyDebts([
+    { date: "2026-12-01", type: "base", cents: Number.MAX_SAFE_INTEGER },
+    { date: "2026-12-01", type: "courier", cents: Number.MAX_SAFE_INTEGER },
+  ], "2026-12-1");
+  assert.equal(days[0].total, 18014398509481982n);
+  assert.equal(maximum, 18014398509481982n);
 });
 
 test("keeps local debts separate and preserves data on failed operations", async () => {

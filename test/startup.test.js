@@ -16,6 +16,7 @@ class Element {
   addEventListener() {}
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
+  querySelector(selector) { return this.children.find((child) => selector === `.${child.className}`) ?? null; }
   get options() { return this.children; }
   setAttribute() {}
   removeAttribute() {}
@@ -38,6 +39,7 @@ test("session routing and cloud startup do not wait for local database", async (
         return elements.get(selector);
       },
       createElement: () => new Element(),
+      createElementNS: () => new Element(),
       createDocumentFragment: () => new Element(),
     };
     globalThis.window = {
