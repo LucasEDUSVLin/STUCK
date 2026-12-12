@@ -96,7 +96,7 @@ button, select, summary, input[type="checkbox"] { cursor: pointer; }
 .account-menu { position: relative; }
 .account-menu summary { max-width: 220px; list-style: none; }
 .account-menu summary::-webkit-details-marker { display: none; }
-.account-summary { padding: 4px 12px 4px 5px; }
+.account-menu .account-summary { padding: 3px 12px 3px 5px; }
 .account-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-avatar { position: relative; display: grid; flex: none; width: 30px; height: 30px; place-items: center; overflow: hidden; border-radius: 50%; color: #242424; font-size: .85rem; font-weight: 700; }
 .account-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
