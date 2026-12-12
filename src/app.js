@@ -1141,7 +1141,9 @@ $("#confirm-import").addEventListener("click", async () => {
     if (!saved || pending.version !== analysisVersion) return;
     records = saved;
     pendingImport = null;
+    if (document.activeElement === button) $("#imports").querySelector("summary").focus();
     $("#import-preview").hidden = true;
+    $("#imports").open = false;
     updateFilterOptions();
     currentPage = 0;
     renderTable();

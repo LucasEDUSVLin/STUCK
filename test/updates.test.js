@@ -176,7 +176,9 @@ test("replacing files recalculates the result and ignores outdated reads", async
     assert.equal(element("import-absent").textContent, "0");
     assert.equal(element("import-missing").textContent, "0");
     assert.equal(trackingNumber(), undefined);
+    document.querySelector("#imports").open = true;
     await confirmImport();
+    assert.equal(element("imports").open, false);
     await waitFor(() => rowValues()?.[5] === "Delivering");
     assert.equal(element("analysis-spinner").hidden, true);
     assert.match(element("notification-message").textContent, /Cruzamento concluído: 1 de 1/);
@@ -333,8 +335,10 @@ test("replacing files recalculates the result and ignores outdated reads", async
     await waitFor(() => !element("spx-file").disabled);
     select("spx-file", file("SLS Tracking Number,Status\nBR_CLOUD,Delivered\n"));
     await waitFor(() => !element("import-preview").hidden);
+    element("imports").open = true;
     element("confirm-import").dispatch("click");
     await waitFor(() => releaseWrite);
+    assert.equal(element("imports").open, true);
     assert.match(element("account-message").textContent, /Salvando no banco/);
     assert.equal(element("account-signout").disabled, true);
     assert.equal(cloud.rows.size, 0);
@@ -343,6 +347,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     await waitFor(() => element("account-message").textContent.includes("confirmados") && cloud.rows.has("first@example.test"));
     assert.equal(element("account-signout").disabled, false);
     await waitFor(() => trackingNumber() === "BR_CLOUD");
+    assert.equal(element("imports").open, false);
     assert.equal(cloud.rows.get("first@example.test").records.length, 1);
     assert.doesNotMatch(element("last-import").textContent, /não identificada/);
     let color = element("table-body").children[0].children[0].children[2].children[0];
@@ -408,8 +413,10 @@ test("replacing files recalculates the result and ignores outdated reads", async
     assert.equal(cloud.debtRows.get("first@example.test").records[0].cents, 1050);
     select("spx-file", file("SLS Tracking Number,Status\nBR_CLOUD,NewStatus\n"));
     await waitFor(() => !element("import-preview").hidden);
+    element("imports").open = true;
     await updateCloud(cloud, "first@example.test", (storage) => saveColor(storage, "BR_CLOUD", "green"));
     await element("confirm-import").dispatch("click");
+    assert.equal(element("imports").open, true);
     assert.match(element("message").textContent, /histórico mudou desde a prévia/);
     assert.equal(cloud.rows.get("first@example.test").records[0].color, "green");
     assert.ok(!cloud.rows.get("first@example.test").records[0].values.includes("NewStatus"));
