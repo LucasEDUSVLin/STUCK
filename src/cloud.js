@@ -1,4 +1,4 @@
-import { loadMerchandise } from "./merchandise.js";
+import { loadMerchandise } from "./merchandise.js?v=11";
 import { loadDebts } from "./debts.js";
 
 function memoryStorage(records, validate) {

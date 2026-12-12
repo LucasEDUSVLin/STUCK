@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { IDBFactory } from "fake-indexeddb";
 import { fakeCloud } from "./support/fake-cloud.js";
+import { updateCloud } from "../src/cloud.js";
+import { saveColor } from "../src/merchandise.js";
 
 class Element {
   constructor() {
@@ -120,6 +122,10 @@ test("replacing files recalculates the result and ignores outdated reads", async
       }
       assert.fail("Timed out waiting for the update");
     };
+    const confirmImport = async () => {
+      await waitFor(() => !element("import-preview").hidden);
+      return element("confirm-import").dispatch("click");
+    };
     const rowValues = (index = 0) => element("table-body").children[0]?.children[index]?.children.map((cell) =>
       cell.children.length ? cell.children.map((child) => child.textContent).join("") : cell.textContent
     );
@@ -159,6 +165,10 @@ test("replacing files recalculates the result and ignores outdated reads", async
     assert.equal(element("analysis-spinner").hidden, false);
     await waitFor(() => finishFirstSpx);
     finishFirstSpx("SLS Tracking Number,Status\nBR1,Delivering\n");
+    await waitFor(() => !element("import-preview").hidden);
+    assert.match(element("import-summary").textContent, /1 novas/);
+    assert.equal(trackingNumber(), undefined);
+    await confirmImport();
     await waitFor(() => rowValues()?.[5] === "Delivering");
     assert.equal(element("analysis-spinner").hidden, true);
     assert.match(element("notification-message").textContent, /Cruzamento concluído: 1 de 1/);
@@ -173,10 +183,17 @@ test("replacing files recalculates the result and ignores outdated reads", async
     );
 
     select("spx-file", file("SLS Tracking Number,Status\nBR1,Delivered\n"));
+    await confirmImport();
     await waitFor(() => rowValues()?.[5] === "Delivered");
     assert.equal(rowValues()[5], "Delivered");
+    element("table-body").children[0].children[0].children.at(-1).children[0].dispatch("click");
+    assert.match(element("detail-history").children[0].children[1].children[0].children[1].textContent, /Delivering → Delivered/);
 
     select("analyst-file", file("TN,Status\nBR2,Lost\n"));
+    await waitFor(() => !element("spx-file").disabled);
+    assert.equal(element("spx-file").files.length, 0);
+    select("spx-file", file("SLS Tracking Number,Status\nBR1,Delivered\n"));
+    await confirmImport();
     await waitFor(() => trackingNumber(1) === "BR2");
     assert.equal(rowValues(1)[5], "Não informado");
     element("table-body").children[0].children[1].children.at(-1).children[0].dispatch("click");
@@ -190,6 +207,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     assert.match(element("account-message").textContent, /não teve o salvamento confirmado/);
     assert.equal(rowValues(1)[5], "Não informado");
     select("spx-file", file("SLS Tracking Number,Status\nBR2,Delivered\n"));
+    await confirmImport();
     await waitFor(() => rowValues(1)?.[5] === "Delivered");
     assert.equal(rowValues(1)[5], "Delivered");
 
@@ -197,6 +215,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     select("spx-file", { text: () => new Promise((resolve) => { finishOldRead = resolve; }) });
     await waitFor(() => finishOldRead);
     select("spx-file", file("SLS Tracking Number,Status\nBR2,Newest\n"));
+    await confirmImport();
     await waitFor(() => rowValues(1)?.[5] === "Newest");
     finishOldRead("SLS Tracking Number,Status\nBR2,Outdated\n");
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -240,6 +259,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     select("analyst-file", file(`TN,Status\n${trackingNumbers.map((tn) => `${tn},OnHold`).join("\n")}\n`));
     await waitFor(() => !element("spx-file").disabled);
     select("spx-file", file(`SLS Tracking Number,Status\n${trackingNumbers.map((tn) => `${tn},Delivered`).join("\n")}\n`));
+    await confirmImport();
     await waitFor(() => element("page-info").textContent.includes("103 mercadorias"));
     assert.equal(element("table-body").children[0].children.length, 100);
     element("next-page").dispatch("click");
@@ -294,6 +314,8 @@ test("replacing files recalculates the result and ignores outdated reads", async
     select("analyst-file", file("TN,Valor\nBR_CLOUD,10.50\n"));
     await waitFor(() => !element("spx-file").disabled);
     select("spx-file", file("SLS Tracking Number,Status\nBR_CLOUD,Delivered\n"));
+    await waitFor(() => !element("import-preview").hidden);
+    element("confirm-import").dispatch("click");
     await waitFor(() => releaseWrite);
     assert.match(element("account-message").textContent, /Salvando no banco/);
     assert.equal(element("account-signout").disabled, true);
@@ -361,8 +383,18 @@ test("replacing files recalculates the result and ignores outdated reads", async
     assert.equal(element("debt-list").children[0].children[2].children[0].textContent, "Débito Base");
     assert.equal(element("debt-list").children[0].children[2].children[1].textContent, "R$\u00a010,50");
     select("analyst-file", file("TN,Valor\nBR_CLOUD,50.00\n"));
+    await waitFor(() => !element("spx-file").disabled);
+    select("spx-file", file("SLS Tracking Number,Status\nBR_CLOUD,Delivered\n"));
+    await confirmImport();
     await waitFor(() => cloud.rows.get("first@example.test").records[0].values.includes("50.00"));
     assert.equal(cloud.debtRows.get("first@example.test").records[0].cents, 1050);
+    select("spx-file", file("SLS Tracking Number,Status\nBR_CLOUD,NewStatus\n"));
+    await waitFor(() => !element("import-preview").hidden);
+    await updateCloud(cloud, "first@example.test", (storage) => saveColor(storage, "BR_CLOUD", "green"));
+    await element("confirm-import").dispatch("click");
+    assert.match(element("message").textContent, /histórico mudou desde a prévia/);
+    assert.equal(cloud.rows.get("first@example.test").records[0].color, "green");
+    assert.ok(!cloud.rows.get("first@example.test").records[0].values.includes("NewStatus"));
     hourlyCheck();
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.match(element("selection-info").textContent, /1 selecionada/);

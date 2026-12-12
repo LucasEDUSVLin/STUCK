@@ -1,9 +1,9 @@
 import { parseCSV, previewTrackingNumbers, reconcile } from "./core.js";
 import { loadHistory } from "./history.js";
-import { COLORS, loadMerchandise, saveColor, saveImport } from "./merchandise.js";
-import { initializeStorage, updateStorage } from "./storage.js?v=8";
+import { COLORS, loadMerchandise, merchandiseFingerprint, saveColor, saveImport, summarizeImport } from "./merchandise.js?v=11";
+import { initializeStorage, updateStorage } from "./storage.js?v=11";
 import { displayValue, filterRecords, formatCurrency, getField, stationDays, summarize, trimBase, uniqueValues, visibleEntries } from "./analysis.js?v=5";
-import { readCloud, updateCloud } from "./cloud.js?v=8";
+import { readCloud, updateCloud } from "./cloud.js?v=11";
 import { supabase, LOCAL_MODE_KEY } from "./client.js";
 import { avatarFallback, readAvatar, saveAvatar } from "./avatar.js";
 import { DEBT_KEY, DEBT_TYPES, amountInCents, debtPercentage, debtPeriods, formatCents, loadDebts, localDate, periodFor, periodLabel, registerDebts } from "./debts.js?v=10";
@@ -68,6 +68,7 @@ const minDaysFilter = $("#filter-minDays");
 const maxDaysFilter = $("#filter-maxDays");
 const sortFilter = $("#filter-sort");
 const selectedFilter = $("#filter-selected");
+const newFilter = $("#filter-new");
 const selected = new Set();
 const PAGE_SIZE = 100;
 let records = [];
@@ -81,6 +82,7 @@ let database;
 let currentPage = 0;
 let analysisVersion = 0;
 let analysisWaiting = false;
+let pendingImport = null;
 let previewVersion = 0;
 let previewBRs = [];
 let cloudUser = null;
@@ -510,6 +512,9 @@ async function readPreviewBRs() {
   const version = ++previewVersion;
   const file = analystInput.files[0];
   analysisVersion += 1;
+  pendingImport = null;
+  $("#import-preview").hidden = true;
+  spxInput.value = "";
   setAnalyzing(false);
   spxInput.disabled = true;
   previewBRs = [];
@@ -571,6 +576,55 @@ function showDetails(record) {
     fragment.append(item);
   });
   detailFields.replaceChildren(fragment);
+  const warning = $("#detail-spx-warning");
+  warning.hidden = getField(record, "reconciliation") !== "Não encontrada no SPX";
+  if (!warning.hidden) {
+    warning.textContent = record.spxUpdatedAt
+      ? `Não encontrada no SPX mais recente. Dados SPX anteriores de ${new Date(record.spxUpdatedAt).toLocaleString("pt-BR")} podem estar desatualizados.`
+      : "Não encontrada no SPX mais recente. Não há data confiável para os dados SPX anteriores.";
+  }
+  const history = $("#detail-history");
+  const versions = record.versions ?? [];
+  const historyFields = (entry) => {
+    const values = visibleEntries(entry);
+    const normalize = (header) => header.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("pt-BR").replace(/[^a-z0-9]/g, "");
+    const counts = new Map();
+    for (const [header] of values) counts.set(normalize(header), (counts.get(normalize(header)) ?? 0) + 1);
+    return new Map(values.map(([header, text]) => [
+      counts.get(normalize(header)) === 1 ? `field:${normalize(header)}` : `header:${header}`,
+      [header, text],
+    ]));
+  };
+  history.replaceChildren(...(versions.length ? [...versions].map((version, index) => {
+    const item = document.createElement("section");
+    const heading = document.createElement("strong");
+    heading.textContent = `Alteração em ${new Date(version.changedAt ?? version.updatedAt).toLocaleString("pt-BR")}`;
+    const fields = document.createElement("dl");
+    fields.className = "detail-fields";
+    const before = historyFields(version);
+    const afterVersion = versions[index + 1] ?? record;
+    const after = historyFields(afterVersion);
+    if (version.color !== undefined && afterVersion.color !== undefined) {
+      before.set("color", ["Cor", COLORS[version.color]]);
+      after.set("color", ["Cor", COLORS[afterVersion.color]]);
+    }
+    for (const key of new Set([...before.keys(), ...after.keys()])) {
+      const previous = before.get(key)?.[1] ?? "";
+      const next = after.get(key)?.[1] ?? "";
+      if (previous === next) continue;
+      const field = document.createElement("div");
+      const label = document.createElement("dt");
+      const value = document.createElement("dd");
+      label.textContent = (after.get(key) ?? before.get(key))[0];
+      value.textContent = `${displayValue(previous)} → ${displayValue(next)}`;
+      field.append(label, value);
+      fields.append(field);
+    }
+    if (!fields.children.length) item.append(heading, debtText("p", "note", "Nenhuma diferença nos campos exibidos."));
+    else item.append(heading, fields);
+    return item;
+  }).reverse() : [debtText("p", "note", "Não há versões anteriores registradas.")]));
   merchandiseDialog.showModal();
 }
 
@@ -879,7 +933,7 @@ debtRegister.addEventListener("click", async () => {
 function renderTable() {
   updateLastImport();
   const now = new Date();
-  const filtered = filterRecords(records, { ...currentFilters(), now });
+  const filtered = filterRecords(records, { ...currentFilters(), now }).filter((record) => !newFilter.checked || record.isNew);
   renderSummary(filtered, now);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   currentPage = Math.min(currentPage, pageCount - 1);
@@ -961,6 +1015,9 @@ function renderTable() {
     detailButton.textContent = "Detalhes";
     detailButton.addEventListener("click", () => showDetails(record));
     trackingCell.append(trackingLabel, detailButton);
+    if (getField(record, "reconciliation") === "Não encontrada no SPX") {
+      trackingCell.append(debtText("span", "debt-marker", "SPX não encontrado nesta atualização; dados anteriores podem estar desatualizados"));
+    }
     const debt = debtByTracking.get(record.trackingNumber);
     if (debt) trackingCell.append(debtText("span", "debt-marker", DEBT_TYPES[debt.type]));
     row.append(trackingCell);
@@ -1043,7 +1100,7 @@ function renderTable() {
   previousPage.disabled = currentPage === 0;
   nextPage.disabled = currentPage >= pageCount - 1;
   $("#reset-filters").disabled = !searchInput.value && filterFields.every((field) => !filterControls[field].value) &&
-    !minDaysFilter.value && !maxDaysFilter.value && !selectedFilter.checked && sortFilter.value === "days";
+    !minDaysFilter.value && !maxDaysFilter.value && !selectedFilter.checked && !newFilter.checked && sortFilter.value === "days";
 }
 
 async function analyzeFiles() {
@@ -1068,18 +1125,11 @@ async function analyzeFiles() {
     const spx = parseCSV(spxText, "Exportação do SPX");
     const result = reconcile(preview, spx);
     const trackingIndex = 1 + preview.headers.findIndex((header) => header.toLocaleLowerCase("pt-BR") === "tn");
-    const saved = await saveRecords((storage) => {
-      if (version !== analysisVersion) return null;
-      return saveImport(storage, result, trackingIndex);
-    }, "import");
-    if (version !== analysisVersion || !saved) return;
-    records = saved;
-    updateFilterOptions();
-    currentPage = 0;
-    renderTable();
-    setMessage(historyMessage, cloudUser ? "Histórico atualizado e salvo na nuvem." : "Histórico atualizado e salvo neste navegador.");
-    setMessage(message, `${result.summary.matched} de ${result.summary.previewCount} BRs da Base encontradas no SPX.`);
-    notify(`Cruzamento concluído: ${result.summary.matched} de ${result.summary.previewCount} BRs encontradas no SPX.`);
+    const counts = summarizeImport(records, result, trackingIndex);
+    pendingImport = { result, trackingIndex, version, snapshot: merchandiseFingerprint(records) };
+    $("#import-summary").textContent = `BASE: ${analystFile.name ?? "arquivo selecionado"} · SPX: ${spxFile.name ?? "arquivo selecionado"}. ${counts.added} novas · ${counts.existing} já existentes · ${counts.absent} ausentes da BASE (serão mantidas) · ${result.summary.missing} não encontradas no SPX.`;
+    $("#import-preview").hidden = false;
+    setMessage(message, "Confira o resumo e confirme a atualização.");
   } catch (error) {
     if (version !== analysisVersion) return;
     failedWrites.add("import");
@@ -1089,6 +1139,51 @@ async function analyzeFiles() {
     if (version === analysisVersion) setAnalyzing(false);
   }
 }
+
+$("#confirm-import").addEventListener("click", async () => {
+  const pending = pendingImport;
+  if (!pending) return;
+  const button = $("#confirm-import");
+  const epoch = storageEpoch;
+  button.disabled = true;
+  analystInput.disabled = true;
+  spxInput.disabled = true;
+  clearButton.disabled = true;
+  copyBRsButton.disabled = true;
+  try {
+    const saved = await saveRecords((storage) => {
+      if (pending.version !== analysisVersion) return null;
+      if (merchandiseFingerprint(loadMerchandise(storage)) !== pending.snapshot) {
+        throw new Error("O histórico mudou desde a prévia. Recarregue a página e selecione os arquivos novamente.");
+      }
+      return saveImport(storage, pending.result, pending.trackingIndex);
+    }, "import");
+    if (!saved || pending.version !== analysisVersion) return;
+    records = saved;
+    pendingImport = null;
+    $("#import-preview").hidden = true;
+    updateFilterOptions();
+    currentPage = 0;
+    renderTable();
+    setMessage(historyMessage, cloudUser ? "Histórico atualizado e salvo na nuvem." : "Histórico atualizado e salvo neste navegador.");
+    setMessage(message, `${pending.result.summary.matched} de ${pending.result.summary.previewCount} BRs da Base encontradas no SPX.`);
+    notify(`Cruzamento concluído: ${pending.result.summary.matched} de ${pending.result.summary.previewCount} BRs encontradas no SPX.`);
+  } catch (error) {
+    if (epoch !== storageEpoch) return;
+    pendingImport = null;
+    $("#import-preview").hidden = true;
+    setMessage(message, `Não foi possível atualizar o histórico: ${error.message}`, true);
+    notify(`Não foi possível atualizar o histórico: ${error.message}`, true);
+  } finally {
+    button.disabled = false;
+    if (epoch === storageEpoch) {
+      analystInput.disabled = cloudUser ? !cloudReady : !database;
+      spxInput.disabled = !previewBRs.length;
+      clearButton.disabled = false;
+      copyBRsButton.disabled = !previewBRs.length;
+    }
+  }
+});
 
 function download(content, name, type) {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -1102,10 +1197,14 @@ function download(content, name, type) {
 function clearFiles() {
   analysisVersion += 1;
   analysisWaiting = false;
+  pendingImport = null;
+  $("#import-preview").hidden = true;
   setAnalyzing(false);
   analystInput.value = "";
+  analystInput.disabled = !cloudUser && !database;
   spxInput.value = "";
   spxInput.disabled = true;
+  clearButton.disabled = false;
   previewVersion += 1;
   previewBRs = [];
   copyBRsButton.disabled = true;
@@ -1114,6 +1213,8 @@ function clearFiles() {
 }
 
 function handleFileChange() {
+  pendingImport = null;
+  $("#import-preview").hidden = true;
   if (previewBRs.length && !spxInput.disabled && analystInput.files.length && spxInput.files.length) {
     analyzeFiles();
   } else {
@@ -1147,7 +1248,7 @@ spxInput.addEventListener("change", handleFileChange);
 copyBRsButton.addEventListener("click", copyPreviewBRs);
 clearButton.addEventListener("click", clearFiles);
 searchInput.addEventListener("input", () => { currentPage = 0; renderTable(); });
-for (const control of [...Object.values(filterControls), minDaysFilter, maxDaysFilter, sortFilter, selectedFilter]) {
+for (const control of [...Object.values(filterControls), minDaysFilter, maxDaysFilter, sortFilter, selectedFilter, newFilter]) {
   control.addEventListener("change", () => { currentPage = 0; renderTable(); });
 }
 $("#reset-filters").addEventListener("click", () => {
@@ -1157,6 +1258,7 @@ $("#reset-filters").addEventListener("click", () => {
   maxDaysFilter.value = "";
   sortFilter.value = "days";
   selectedFilter.checked = false;
+  newFilter.checked = false;
   currentPage = 0;
   renderTable();
 });

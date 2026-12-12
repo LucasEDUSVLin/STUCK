@@ -1,5 +1,5 @@
 import { loadHistory } from "./history.js";
-import { includeLegacy, loadMerchandise } from "./merchandise.js";
+import { includeLegacy, loadMerchandise } from "./merchandise.js?v=11";
 
 const KEY = "stuck-merchandise-v1";
 

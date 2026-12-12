@@ -7,8 +7,8 @@
     <title>STUCK — Mercadorias paradas</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <meta name="theme-color" content="#ee4d2d">
-    <link rel="stylesheet" href="./styles.css?v=10">
-    <script type="module" src="./src/app.js?v=10"></script>
+    <link rel="stylesheet" href="./styles.css?v=11">
+    <script type="module" src="./src/app.js?v=11"></script>
   </head>
   <body>
     <div id="notification" class="notification" hidden>
@@ -67,7 +67,7 @@
         <div class="imports-content">
           <div class="file-grid">
             <label class="file-card" for="analyst-file"><span class="file-step">1</span><span class="file-body"><span class="file-title">BASE <span class="required-badge">Obrigatório</span></span><span id="base-hint" class="file-hint">CSV com a coluna TN. Usamos apenas BR, Cidade, Entregador, Valor e Avaria.</span><input id="analyst-file" type="file" accept=".csv,text/csv" aria-required="true" aria-describedby="base-hint" disabled></span></label>
-            <label class="file-card" for="spx-file"><span class="file-step">2</span><span class="file-body"><span class="file-title">Exportação do SPX</span><span id="spx-hint" class="file-hint">Selecione uma Base válida primeiro. O CSV do SPX deve conter SLS Tracking Number.</span><input id="spx-file" type="file" accept=".csv,text/csv" aria-describedby="spx-hint" disabled></span></label>
+            <label class="file-card" for="spx-file"><span class="file-step">2</span><span class="file-body"><span class="file-title">Exportação do SPX</span><span id="spx-hint" class="file-hint">Selecione uma BASE válida e depois o SPX correspondente. O CSV deve conter SLS Tracking Number.</span><input id="spx-file" type="file" accept=".csv,text/csv" aria-describedby="spx-hint" disabled></span></label>
           </div>
           <div class="actions">
             <button id="copy-brs-button" class="button button-primary" type="button" disabled><span class="i i-copy" aria-hidden="true"></span>Copiar BRs da Base</button>
@@ -75,6 +75,10 @@
           </div>
           <p id="copy-brs-message" class="message" role="status" aria-live="polite">Selecione a Base para copiar as BRs, uma por linha.</p>
           <div class="analysis-status"><span id="analysis-spinner" class="spinner" aria-hidden="true" hidden></span><p id="message" class="message" role="status" aria-live="polite">Selecione a Base primeiro para liberar a importação do SPX.</p></div>
+          <div id="import-preview" hidden>
+            <p id="import-summary" class="note"></p>
+            <button id="confirm-import" class="button button-primary" type="button">Confirmar atualização</button>
+          </div>
           <p class="note">Os arquivos são processados neste navegador. Ao entrar na conta, os dados das mercadorias são salvos no Supabase.</p>
         </div>
       </details>
@@ -121,6 +125,7 @@
           <label>Dias na estação · máx.<input id="filter-maxDays" class="filter-control" type="number" min="0" placeholder="Sem limite"></label>
           <label>Ordenar por<select id="filter-sort" class="filter-control"><option value="days">Mais dias na estação</option><option value="value">Maior valor</option><option value="updated">Atualização recente</option><option value="tracking">Código BR</option></select></label>
           <label class="selection-filter"><input id="filter-selected" type="checkbox"> Somente selecionadas</label>
+          <label class="selection-filter"><input id="filter-new" type="checkbox"> Novas na última importação</label>
         </div>
         <div class="toolbar">
           <label class="search-label" for="search"><span class="search-box"><span class="i i-search" aria-hidden="true"></span><input id="search" class="search" type="search" aria-label="Buscar mercadorias" placeholder="Buscar Mercadorias..."></span></label>
@@ -159,7 +164,9 @@
         <form method="dialog"><button class="button button-outline" type="submit" aria-label="Fechar detalhes"><span class="i i-x" aria-hidden="true"></span>Fechar</button></form>
       </div>
       <p class="note">Dados da última importação disponível para esta BR. Campos vazios são exibidos como “Não informado”.</p>
+      <p id="detail-spx-warning" class="note" hidden></p>
       <dl id="detail-fields" class="detail-fields"></dl>
+      <details class="debt-manage"><summary>Histórico de alterações</summary><div id="detail-history" class="debt-manage-content"></div></details>
     </dialog>
   </body>
 </html>

@@ -281,7 +281,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .sticky-br { left: 40px; z-index: 2; width: 150px; min-width: 150px; box-shadow: 1px 0 0 var(--line); }
 th.sticky-select, th.sticky-br { z-index: 3; background: var(--head); }
 .tracking-label { display: block; font-weight: 700; letter-spacing: .01em; }
-.debt-marker { display: block; margin-top: 3px; color: var(--orange); font-size: .68rem; font-weight: 700; }
+.debt-marker { display: block; max-width: 150px; margin-top: 3px; color: var(--orange); font-size: .68rem; font-weight: 700; white-space: normal; }
 .detail-button { display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; border: 0; background: transparent; color: var(--orange); font-size: .72rem; font-weight: 650; }
 .detail-button::before { content: ""; width: 13px; height: 13px; background: currentColor; -webkit-mask: url("./assets/icons/eye.svg") center / contain no-repeat; mask: url("./assets/icons/eye.svg") center / contain no-repeat; }
 .detail-button:hover { text-decoration: underline; }
