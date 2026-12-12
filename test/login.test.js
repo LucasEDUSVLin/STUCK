@@ -47,12 +47,22 @@ test("signup and login remain usable while initial session lookup is pending", a
       data: { session: { user: { id: "1" } } }, error: null,
     });
     let oauthOptions;
-    let oauthFailure = true;
+    const oauthFailures = new Map([["github", true], ["google", true]]);
+    let pendingOAuthProvider;
+    let finishOAuth;
     client.supabase.auth.signInWithOAuth = async (options) => {
       oauthOptions = options;
-      return oauthFailure
+      if (options.provider === pendingOAuthProvider) {
+        return new Promise((resolve) => {
+          finishOAuth = () => resolve({
+            data: { provider: options.provider, url: `https://${options.provider}.test/oauth/authorize` },
+            error: null,
+          });
+        });
+      }
+      return oauthFailures.get(options.provider)
         ? { data: null, error: new Error("Provedor indisponível") }
-        : { data: { provider: "github", url: "https://github.com/login/oauth/authorize" }, error: null };
+        : { data: { provider: options.provider, url: `https://${options.provider}.test/oauth/authorize` }, error: null };
     };
     await import("../src/login.js");
     const element = (id) => elements.get(`#${id}`);
@@ -66,9 +76,26 @@ test("signup and login remain usable while initial session lookup is pending", a
     assert.equal(element("login-github").disabled, false);
     assert.equal(oauthOptions.provider, "github");
     assert.equal(oauthOptions.options.redirectTo, "https://example.test/STUCK/");
-    oauthFailure = false;
+    await element("login-google").dispatch("click");
+    assert.match(element("login-message").textContent, /Não foi possível entrar com Google: Provedor indisponível/);
+    assert.equal(oauthOptions.provider, "google");
+    assert.equal(oauthOptions.options.redirectTo, "https://example.test/STUCK/");
+    oauthFailures.set("github", false);
     await element("login-github").dispatch("click");
     assert.equal(element("login-message").textContent, "Redirecionando para o GitHub...");
+    assert.equal(element("login-github").disabled, false);
+    oauthFailures.set("google", false);
+    pendingOAuthProvider = "google";
+    const googleAttempt = element("login-google").dispatch("click");
+    assert.equal(element("login-google").disabled, true);
+    assert.equal(element("login-github").disabled, true);
+    await element("login-github").dispatch("click");
+    assert.equal(oauthOptions.provider, "google");
+    finishOAuth();
+    await googleAttempt;
+    pendingOAuthProvider = null;
+    assert.equal(element("login-message").textContent, "Redirecionando para o Google...");
+    assert.equal(element("login-google").disabled, false);
     assert.equal(element("login-github").disabled, false);
     element("login-email").value = "test@example.test";
     element("login-name").value = "Nome de teste";

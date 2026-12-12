@@ -6,6 +6,7 @@ const name = $("#login-name");
 const email = $("#login-email");
 const password = $("#login-password");
 const submit = $("#login-submit");
+const googleButton = $("#login-google");
 const githubButton = $("#login-github");
 const loginTab = $("#show-login");
 const signupTab = $("#show-signup");
@@ -41,6 +42,7 @@ function setBusy(next) {
   submit.disabled = next;
   loginTab.disabled = next;
   signupTab.disabled = next;
+  googleButton.disabled = next;
   githubButton.disabled = next;
 }
 
@@ -65,14 +67,15 @@ function openDashboard() {
 
 loginTab.addEventListener("click", () => setMode("login"));
 signupTab.addEventListener("click", () => setMode("signup"));
-githubButton.addEventListener("click", async () => {
+async function signInWithProvider(provider) {
   if (busy) return;
   interacted = true;
   setBusy(true);
-  showMessage("Redirecionando para o GitHub...");
+  const providerName = provider === "google" ? "Google" : "GitHub";
+  showMessage(`Redirecionando para o ${providerName}...`);
   try {
     const { error } = await withTimeout(supabase.auth.signInWithOAuth({
-      provider: "github",
+      provider,
       options: { redirectTo: new URL("./", window.location.href).href },
     }));
     if (error) throw error;
@@ -80,11 +83,14 @@ githubButton.addEventListener("click", async () => {
     const detail = error.name === "AbortError" || /abort/i.test(error.message)
       ? "O servidor não respondeu. Verifique sua conexão e tente novamente."
       : error.message;
-    showMessage(`Não foi possível entrar com GitHub: ${detail}`, true);
+    showMessage(`Não foi possível entrar com ${providerName}: ${detail}`, true);
   } finally {
     setBusy(false);
   }
-});
+}
+
+googleButton.addEventListener("click", () => signInWithProvider("google"));
+githubButton.addEventListener("click", () => signInWithProvider("github"));
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();

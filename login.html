@@ -6,9 +6,9 @@
     <meta name="theme-color" content="#ee4d2d">
     <title>Entrar — STUCK</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="./styles.css?v=3">
-    <link rel="stylesheet" href="./login.css?v=3">
-    <script type="module" src="./src/login.js?v=3"></script>
+    <link rel="stylesheet" href="./styles.css?v=4">
+    <link rel="stylesheet" href="./login.css?v=4">
+    <script type="module" src="./src/login.js?v=4"></script>
   </head>
   <body class="login-page">
     <header class="login-topbar">
@@ -36,7 +36,10 @@
           <button id="show-login" class="login-tab" type="button" aria-pressed="true">Entrar</button>
           <button id="show-signup" class="login-tab" type="button" aria-pressed="false">Criar conta</button>
         </div>
-        <button id="login-github" class="button button-outline login-provider" type="button">Continuar com GitHub</button>
+        <div class="login-providers">
+          <button id="login-google" class="button button-outline login-provider" type="button">Continuar com Google</button>
+          <button id="login-github" class="button button-outline login-provider" type="button">Continuar com GitHub</button>
+        </div>
         <div class="login-divider"><span>ou entre com e-mail</span></div>
         <form id="login-form" class="login-form">
           <div id="signup-name-field" hidden>
