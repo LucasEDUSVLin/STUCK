@@ -166,7 +166,10 @@ test("replacing files recalculates the result and ignores outdated reads", async
     await waitFor(() => finishFirstSpx);
     finishFirstSpx("SLS Tracking Number,Status\nBR1,Delivering\n");
     await waitFor(() => !element("import-preview").hidden);
-    assert.match(element("import-summary").textContent, /1 novas/);
+    assert.equal(element("import-added").textContent, "1");
+    assert.equal(element("import-existing").textContent, "0");
+    assert.equal(element("import-absent").textContent, "0");
+    assert.equal(element("import-missing").textContent, "0");
     assert.equal(trackingNumber(), undefined);
     await confirmImport();
     await waitFor(() => rowValues()?.[5] === "Delivering");
@@ -183,6 +186,11 @@ test("replacing files recalculates the result and ignores outdated reads", async
     );
 
     select("spx-file", file("SLS Tracking Number,Status\nBR1,Delivered\n"));
+    await waitFor(() => !element("import-preview").hidden);
+    assert.equal(element("import-added").textContent, "0");
+    assert.equal(element("import-existing").textContent, "1");
+    assert.equal(element("import-absent").textContent, "0");
+    assert.equal(element("import-missing").textContent, "0");
     await confirmImport();
     await waitFor(() => rowValues()?.[5] === "Delivered");
     assert.equal(rowValues()[5], "Delivered");
@@ -193,6 +201,11 @@ test("replacing files recalculates the result and ignores outdated reads", async
     await waitFor(() => !element("spx-file").disabled);
     assert.equal(element("spx-file").files.length, 0);
     select("spx-file", file("SLS Tracking Number,Status\nBR1,Delivered\n"));
+    await waitFor(() => !element("import-preview").hidden);
+    assert.equal(element("import-added").textContent, "1");
+    assert.equal(element("import-existing").textContent, "0");
+    assert.equal(element("import-absent").textContent, "1");
+    assert.equal(element("import-missing").textContent, "1");
     await confirmImport();
     await waitFor(() => trackingNumber(1) === "BR2");
     assert.equal(rowValues(1)[5], "Não informado");

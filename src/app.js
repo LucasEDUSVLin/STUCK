@@ -1127,9 +1127,14 @@ async function analyzeFiles() {
     const trackingIndex = 1 + preview.headers.findIndex((header) => header.toLocaleLowerCase("pt-BR") === "tn");
     const counts = summarizeImport(records, result, trackingIndex);
     pendingImport = { result, trackingIndex, version, snapshot: merchandiseFingerprint(records) };
-    $("#import-summary").textContent = `BASE: ${analystFile.name ?? "arquivo selecionado"} · SPX: ${spxFile.name ?? "arquivo selecionado"}. ${counts.added} novas · ${counts.existing} já existentes · ${counts.absent} ausentes da BASE (serão mantidas) · ${result.summary.missing} não encontradas no SPX.`;
+    $("#import-base-name").textContent = analystFile.name ?? "Arquivo selecionado";
+    $("#import-spx-name").textContent = spxFile.name ?? "Arquivo selecionado";
+    $("#import-added").textContent = String(counts.added);
+    $("#import-existing").textContent = String(counts.existing);
+    $("#import-absent").textContent = String(counts.absent);
+    $("#import-missing").textContent = String(result.summary.missing);
     $("#import-preview").hidden = false;
-    setMessage(message, "Confira o resumo e confirme a atualização.");
+    setMessage(message, "Análise concluída. Confira o que será atualizado abaixo.");
   } catch (error) {
     if (version !== analysisVersion) return;
     failedWrites.add("import");

@@ -7,8 +7,8 @@
     <title>STUCK — Mercadorias paradas</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <meta name="theme-color" content="#ee4d2d">
-    <link rel="stylesheet" href="./styles.css?v=11">
-    <script type="module" src="./src/app.js?v=11"></script>
+    <link rel="stylesheet" href="./styles.css?v=12">
+    <script type="module" src="./src/app.js?v=12"></script>
   </head>
   <body>
     <div id="notification" class="notification" hidden>
@@ -75,10 +75,22 @@
           </div>
           <p id="copy-brs-message" class="message" role="status" aria-live="polite">Selecione a Base para copiar as BRs, uma por linha.</p>
           <div class="analysis-status"><span id="analysis-spinner" class="spinner" aria-hidden="true" hidden></span><p id="message" class="message" role="status" aria-live="polite">Selecione a Base primeiro para liberar a importação do SPX.</p></div>
-          <div id="import-preview" hidden>
-            <p id="import-summary" class="note"></p>
-            <button id="confirm-import" class="button button-primary" type="button">Confirmar atualização</button>
-          </div>
+          <section id="import-preview" class="import-preview" aria-labelledby="import-preview-title" hidden>
+            <h3 id="import-preview-title">Confira antes de atualizar</h3>
+            <p class="import-preview-intro">Os arquivos foram analisados, mas o histórico ainda não foi alterado.</p>
+            <div class="import-files" aria-label="Arquivos analisados">
+              <p><strong>BASE:</strong> <span id="import-base-name"></span></p>
+              <p><strong>SPX:</strong> <span id="import-spx-name"></span></p>
+            </div>
+            <p class="import-file-warning">Confirme se os arquivos selecionados correspondem à mesma atualização.</p>
+            <div id="import-summary" class="import-summary">
+              <div class="import-summary-item"><p>Novas mercadorias: <strong id="import-added">0</strong></p><span>Serão adicionadas ao histórico.</span></div>
+              <div class="import-summary-item"><p>Já no histórico: <strong id="import-existing">0</strong></p><span>Os dados serão atualizados, mantendo as cores e os débitos registrados.</span></div>
+              <div class="import-summary-item"><p>Fora desta BASE: <strong id="import-absent">0</strong></p><span>São mercadorias do histórico que não estão na BASE atual. Continuarão salvas; isso não significa que foram tratadas.</span></div>
+              <div class="import-summary-item"><p>Da BASE não encontradas no SPX: <strong id="import-missing">0</strong></p><span>Podem estar incluídas nas quantidades acima. Se houver dados SPX anteriores, serão mantidos e sinalizados como possivelmente desatualizados.</span></div>
+            </div>
+            <button id="confirm-import" class="button button-primary" type="button">Confirmar e salvar atualização</button>
+          </section>
           <p class="note">Os arquivos são processados neste navegador. Ao entrar na conta, os dados das mercadorias são salvos no Supabase.</p>
         </div>
       </details>
