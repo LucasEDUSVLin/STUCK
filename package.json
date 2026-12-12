@@ -3,12 +3,18 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "test": "node --test",
+    "check": "node --check src/*.js && node --check test/*.js",
+    "validate": "npm run check && npm test && npm run build",
+    "audit": "npm audit --omit=dev",
     "build": "esbuild src/supabase-entry.js --bundle --format=esm --platform=browser --minify --legal-comments=linked --outfile=vendor/supabase.js"
   },
   "devDependencies": {
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.2",
     "fake-indexeddb": "^6.2.4"
   },
   "dependencies": {
