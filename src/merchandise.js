@@ -1,3 +1,5 @@
+import { isTrackedSpxHeader } from "./analysis.js?v=6";
+
 const STORAGE_KEY = "stuck-merchandise-v1";
 
 export const COLORS = {
@@ -33,7 +35,16 @@ function validRecord(record) {
 }
 
 function snapshot(record, changedAt) {
-  return { headers: record.headers, values: record.values, updatedAt: record.updatedAt, color: record.color, changedAt };
+  const indexes = record.headers
+    .map((header, index) => ({ header, index }))
+    .filter(({ header }) => !header.startsWith("SPX: ") || isTrackedSpxHeader(header));
+  return {
+    headers: indexes.map(({ header }) => header),
+    values: indexes.map(({ index }) => record.values[index]),
+    updatedAt: record.updatedAt,
+    color: record.color,
+    changedAt,
+  };
 }
 
 function normalizedHeader(header) {
@@ -57,6 +68,14 @@ export function loadMerchandise(storage) {
 }
 
 export function saveImport(storage, reconciliation, trackingIndex) {
+  const retainedColumns = reconciliation.headers
+    .map((header, index) => ({ header, index }))
+    .filter(({ header }) => !header.startsWith("SPX: ") || isTrackedSpxHeader(header));
+  reconciliation = {
+    ...reconciliation,
+    headers: retainedColumns.map(({ header }) => header),
+    rows: reconciliation.rows.map((row) => retainedColumns.map(({ index }) => row[index])),
+  };
   const records = loadMerchandise(storage);
   for (const record of records) {
     record.isNew = false;
@@ -76,7 +95,7 @@ export function saveImport(storage, reconciliation, trackingIndex) {
         row[0] === "Não encontrada no SPX") {
       const oldFields = previous.headers
         .map((header, index) => [header, previous.values[index]])
-        .filter(([header]) => header.startsWith("SPX: "));
+        .filter(([header]) => header.startsWith("SPX: ") && isTrackedSpxHeader(header));
       const oldValues = new Map(oldFields);
       const byNormalized = new Map();
       for (const [header, value] of oldFields) {

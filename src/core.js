@@ -1,3 +1,5 @@
+import { isTrackedSpxHeader } from "./analysis.js?v=6";
+
 const DELIMITERS = [",", ";", "\t"];
 
 function firstRecordSeparatorCounts(text) {
@@ -179,10 +181,11 @@ export function reconcile(preview, spx) {
 
   const previewIndex = indexByTrackingNumber(preview.rows, previewTN, "Base");
   const spxIndex = indexByTrackingNumber(spx.rows, spxTN, "Exportação do SPX");
+  const retainedSpxHeaders = spx.headers.filter(isTrackedSpxHeader);
   const headers = [
     "Resultado da conciliação",
     ...preview.headers,
-    ...spx.headers.map((header) => `SPX: ${header}`),
+    ...retainedSpxHeaders.map((header) => `SPX: ${header}`),
   ];
   let matched = 0;
 
@@ -195,7 +198,7 @@ export function reconcile(preview, spx) {
     return [
       spxRow ? "Encontrada no SPX" : "Não encontrada no SPX",
       ...preview.headers.map((header) => previewRow[header] ?? ""),
-      ...spx.headers.map((header) => spxRow?.[header] ?? ""),
+      ...retainedSpxHeaders.map((header) => spxRow?.[header] ?? ""),
     ];
   });
 

@@ -35,7 +35,7 @@ test("joins by tracking number without filtering Status", () => {
     "prévia"
   );
   const spx = parseCSV(
-    "SLS Tracking Number,Status,Current Station\r\nBR1,Delivered,Hub A\r\nBR3,OnHold,Hub B\r\n",
+    "SLS Tracking Number,Status,Current Station,Customer Phone,Internal Note\r\nBR1,Delivered,Hub A,555-0101,private\r\nBR3,OnHold,Hub B,555-0102,private\r\n",
     "SPX"
   );
   const result = reconcile(preview, spx);
@@ -47,11 +47,18 @@ test("joins by tracking number without filtering Status", () => {
     missing: 1,
     spxOnly: 1,
   });
+  assert.deepEqual(result.headers, [
+    "Resultado da conciliação", "TN", "Status", "Dias parados", "SPX: Status", "SPX: Current Station",
+  ]);
   assert.equal(result.rows[0][0], "Encontrada no SPX");
   assert.equal(result.rows[0][2], "Delivering");
-  assert.equal(result.rows[0][5], "Delivered");
+  assert.equal(result.rows[0][4], "Delivered");
+  assert.equal(result.rows[0][5], "Hub A");
   assert.equal(result.rows[1][0], "Não encontrada no SPX");
+  assert.equal(result.rows[1][4], "");
   assert.equal(result.rows[1][5], "");
+  assert.equal(JSON.stringify(result).includes("555-0101"), false);
+  assert.equal(JSON.stringify(result).includes("private"), false);
 });
 
 test("reports duplicate tracking numbers instead of making an ambiguous match", () => {

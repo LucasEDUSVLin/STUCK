@@ -73,17 +73,39 @@ test("keeps historical colors and compares records without relying on JSON objec
   assert.equal(merchandiseFingerprint([{ a: 1, b: { c: 2, d: 3 } }]), merchandiseFingerprint([{ b: { d: 3, c: 2 }, a: 1 }]));
 });
 
-test("retains old SPX columns across different exports when a BR is missing", () => {
+test("retains tracked SPX fields when a BR is missing and drops untracked columns", () => {
   const store = storage();
-  const original = ["Resultado da conciliação", "TN", "SPX: Status", "SPX: Old column"];
-  saveImport(store, { headers: original, rows: [["Encontrada no SPX", "BR1", "OnHold", "Anterior"]] }, 1);
+  const original = ["Resultado da conciliação", "TN", "SPX: Status", "SPX: Current Station", "SPX: Customer Phone"];
+  saveImport(store, { headers: original, rows: [["Encontrada no SPX", "BR1", "OnHold", "Hub A", "555-0101"]] }, 1);
   const first = loadMerchandise(store)[0];
-  const newer = ["Resultado da conciliação", "TN", "SPX: Status", "SPX: New column"];
-  saveImport(store, { headers: newer, rows: [["Não encontrada no SPX", "BR1", "", ""]] }, 1);
+  const newer = ["Resultado da conciliação", "TN", "SPX: Status", "SPX: Current Station", "SPX: Customer Phone"];
+  saveImport(store, { headers: newer, rows: [["Não encontrada no SPX", "BR1", "", "", ""]] }, 1);
   const record = loadMerchandise(store)[0];
-  assert.deepEqual(record.headers, [...newer, "SPX: Old column"]);
-  assert.deepEqual(record.values, ["Não encontrada no SPX", "BR1", "OnHold", "", "Anterior"]);
-  assert.equal(record.spxUpdatedAt, first.updatedAt);
+  assert.deepEqual(record.headers, ["Resultado da conciliação", "TN", "SPX: Status", "SPX: Current Station"]);
+  assert.deepEqual(record.values, ["Não encontrada no SPX", "BR1", "OnHold", "Hub A"]);
+  assert.equal(JSON.stringify(record).includes("555-0101"), false);
+  assert.equal(record.spxUpdatedAt, first.spxUpdatedAt);
+});
+
+test("does not copy legacy untracked SPX data into new history versions", () => {
+  const store = storage();
+  saveImport(store, {
+    headers: ["Resultado da conciliação", "TN", "SPX: Status"],
+    rows: [["Encontrada no SPX", "BR1", "OnHold"]],
+  }, 1);
+  const [legacy] = loadMerchandise(store);
+  legacy.headers.push("SPX: Customer Phone");
+  legacy.values.push("555-0101");
+  store.setItem("stuck-merchandise-v1", JSON.stringify([legacy]));
+
+  saveImport(store, {
+    headers: ["Resultado da conciliação", "TN", "SPX: Status", "SPX: Customer Phone"],
+    rows: [["Encontrada no SPX", "BR1", "Delivered", "555-0101"]],
+  }, 1);
+  const [saved] = loadMerchandise(store);
+  assert.deepEqual(saved.headers, ["Resultado da conciliação", "TN", "SPX: Status"]);
+  assert.equal(JSON.stringify(saved).includes("555-0101"), false);
+  assert.deepEqual(saved.versions[0].headers, ["Resultado da conciliação", "TN", "SPX: Status"]);
 });
 
 test("preserves SPX values when column capitalization changes between exports", () => {

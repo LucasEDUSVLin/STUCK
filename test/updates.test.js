@@ -189,7 +189,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     assert.equal(element("detail-title").textContent, "Mercadoria BR1");
     assert.deepEqual(
       element("detail-fields").children[0].children.map((item) => item.children.map((child) => child.textContent)),
-      [["Resultado da conciliação", "Encontrada no SPX"], ["TN", "BR1"], ["SPX: SLS Tracking Number", "BR1"], ["SPX: Status", "Delivering"]]
+      [["Resultado da conciliação", "Encontrada no SPX"], ["TN", "BR1"], ["SPX: Status", "Delivering"]]
     );
 
     select("spx-file", file("SLS Tracking Number,Status\nBR1,Delivered\n"));
@@ -217,7 +217,7 @@ test("replacing files recalculates the result and ignores outdated reads", async
     await waitFor(() => trackingNumber(1) === "BR2");
     assert.equal(rowValues(1)[5], "Não informado");
     element("table-body").children[0].children[1].children.at(-1).children[0].dispatch("click");
-    assert.equal(element("detail-fields").children[0].children[3].children[1].textContent, "Não informado");
+    assert.equal(element("detail-fields").children[0].children[2].children[1].textContent, "Não informado");
 
     select("spx-file", file("wrong,Status\nBR2,Delivered\n"));
     await waitFor(() => element("message").textContent.includes("SLS Tracking Number"));

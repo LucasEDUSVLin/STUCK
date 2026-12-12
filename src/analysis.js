@@ -23,6 +23,10 @@ const FIELD_HEADERS = {
 };
 
 const BASE_HEADERS = ["tn", "cidade", "entregador", "entegador", "valor", "avaria"];
+const SPX_HEADERS = new Set(Object.values(FIELD_HEADERS)
+  .flat()
+  .filter((header) => header.startsWith("spx"))
+  .map((header) => header.slice(3)));
 const headerIndexes = new WeakMap();
 const headerSchemas = new Map();
 const fieldsByHeader = new Map();
@@ -37,8 +41,15 @@ export function isBaseHeader(header) {
   return BASE_HEADERS.includes(key(header));
 }
 
+export function isTrackedSpxHeader(header) {
+  const normalized = key(header);
+  return SPX_HEADERS.has(normalized.startsWith("spx") ? normalized.slice(3) : normalized);
+}
+
 export function isVisibleHeader(header) {
-  return header === "Resultado da conciliação" || header.startsWith("SPX: ") || isBaseHeader(header);
+  return header === "Resultado da conciliação" ||
+    (header.startsWith("SPX: ") && isTrackedSpxHeader(header)) ||
+    isBaseHeader(header);
 }
 
 export function trimBase(base) {

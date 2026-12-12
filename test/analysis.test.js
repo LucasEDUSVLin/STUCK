@@ -21,6 +21,14 @@ test("keeps only BR, Cidade, Entregador, Valor and Avaria from the Base", () => 
   assert.deepEqual(visibleEntries(records[0]).map(([header]) => header), headers.filter((header) => header !== "Status"));
 });
 
+test("does not display untracked SPX columns from older imports", () => {
+  const record = {
+    headers: ["TN", "SPX: Status", "SPX: Customer Phone"],
+    values: ["BR1", "OnHold", "555-0101"],
+  };
+  assert.deepEqual(visibleEntries(record), [["TN", "BR1"], ["SPX: Status", "OnHold"]]);
+});
+
 test("filters real shipment fields, missing values, numeric ranges and sorts", () => {
   assert.equal(getField(records[0], "courier"), "Ana");
   assert.equal(getField(records[0], "spxStatus"), "Hub_Received");
