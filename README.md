@@ -1,3 +1,3 @@
 # STUCK
 
-O STUCK é uma ferramenta para acompanhar mercadorias paradas.
+STUCK is a tool for tracking stalled goods.
